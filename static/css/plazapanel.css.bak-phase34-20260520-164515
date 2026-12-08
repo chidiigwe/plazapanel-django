@@ -1,0 +1,192 @@
+/*
+PlazaPanel Phase 34 CSS
+Safe fallback stylesheet for live dashboard/admin UI.
+This file is intentionally lightweight because most styling is template-based.
+*/
+
+:root {
+  --pp-bg: #f6f8fb;
+  --pp-surface: #ffffff;
+  --pp-text: #172033;
+  --pp-muted: #667085;
+  --pp-border: #e5e7eb;
+  --pp-primary: #2563eb;
+  --pp-primary-dark: #1d4ed8;
+  --pp-success: #15803d;
+  --pp-warning: #b45309;
+  --pp-danger: #b91c1c;
+  --pp-radius: 16px;
+  --pp-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--pp-bg);
+  color: var(--pp-text);
+}
+
+a {
+  color: inherit;
+}
+
+.pp-card,
+.card,
+.dashboard-card,
+.module-card {
+  background: var(--pp-surface);
+  border: 1px solid var(--pp-border);
+  border-radius: var(--pp-radius);
+  box-shadow: var(--pp-shadow);
+}
+
+.pp-muted,
+.text-muted {
+  color: var(--pp-muted);
+}
+
+.pp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border: 1px solid var(--pp-border);
+  background: #fff;
+}
+
+.pp-badge-success {
+  color: var(--pp-success);
+  background: #ecfdf3;
+  border-color: #bbf7d0;
+}
+
+.pp-badge-warning {
+  color: var(--pp-warning);
+  background: #fffbeb;
+  border-color: #fde68a;
+}
+
+.pp-badge-danger {
+  color: var(--pp-danger);
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.pp-btn,
+.btn,
+button[type="submit"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.5rem;
+  border-radius: 0.85rem;
+  border: 1px solid transparent;
+  padding: 0.55rem 0.95rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pp-btn-primary,
+.btn-primary {
+  background: var(--pp-primary);
+  color: #fff;
+}
+
+.pp-btn-primary:hover,
+.btn-primary:hover {
+  background: var(--pp-primary-dark);
+}
+
+.pp-table,
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pp-table th,
+.pp-table td,
+table th,
+table td {
+  border-bottom: 1px solid var(--pp-border);
+  padding: 0.8rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.pp-table th,
+table th {
+  color: var(--pp-muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+input,
+select,
+textarea {
+  width: 100%;
+  border: 1px solid var(--pp-border);
+  border-radius: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  background: #fff;
+  color: var(--pp-text);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid rgba(37, 99, 235, 0.25);
+  border-color: var(--pp-primary);
+}
+
+.alert,
+.messages li {
+  border-radius: 0.9rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--pp-border);
+  background: #fff;
+  margin-bottom: 0.75rem;
+}
+
+.alert-success,
+.messages .success {
+  background: #ecfdf3;
+  border-color: #bbf7d0;
+  color: var(--pp-success);
+}
+
+.alert-error,
+.alert-danger,
+.messages .error {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: var(--pp-danger);
+}
+
+.alert-warning,
+.messages .warning {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: var(--pp-warning);
+}
+
+@media (max-width: 768px) {
+  .pp-table,
+  table {
+    font-size: 0.92rem;
+  }
+
+  .pp-table th,
+  .pp-table td,
+  table th,
+  table td {
+    padding: 0.65rem;
+  }
+}

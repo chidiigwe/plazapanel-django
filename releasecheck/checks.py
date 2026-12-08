@@ -54,9 +54,33 @@ def env_has(key):
 
 
 def first_public_domain():
+    ignored = {
+        "*",
+        "localhost",
+        "127.0.0.1",
+        "0.0.0.0",
+        "[::1]",
+    }
+
     for host in getattr(settings, "ALLOWED_HOSTS", []):
-        if host and host not in {"*", "localhost", "127.0.0.1", "[::1]"} and not host.startswith("."):
-            return host
+        if not host:
+            continue
+
+        host = str(host).strip()
+
+        if host in ignored:
+            continue
+
+        if host.startswith("."):
+            continue
+
+        # Ignore plain IP addresses. We want a real public domain for SSL checks.
+        parts = host.split(".")
+        if len(parts) == 4 and all(part.isdigit() for part in parts):
+            continue
+
+        return host
+
     return ""
 
 

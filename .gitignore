@@ -11,3 +11,4 @@ media/
 .env.*
 *.bak-*
 .env.source-backup
+db.sqlite3*

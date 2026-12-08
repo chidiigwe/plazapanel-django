@@ -7,7 +7,7 @@
 <a href="{{ website.get_absolute_url }}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Website Detail</a>
 {% endblock %}
 {% block content %}
-<div class="grid xl:grid-cols-3 gap-6">
+<div class="grid xl:grid-cols-3 gap-6" id="fm-dropzone">
     <div class="xl:col-span-2 space-y-6">
         <div class="panel-card p-6">
             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -39,6 +39,14 @@
         </div>
 
         {% if fm_root %}
+        <div id="fm-drop-ui" class="panel-card p-6 hidden">
+            <h2 class="text-xl font-black">Drop upload</h2>
+            <p class="text-sm text-slate-400 mt-1">Dropped files and folders, uploading into the current folder.</p>
+            <div class="mt-4 h-2 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-plaza-500 rounded-full" style="width:0%" data-drop-bar></div></div>
+            <p class="text-sm text-slate-300 mt-2" data-drop-status></p>
+            <ul class="text-sm space-y-1 mt-2" data-drop-files></ul>
+        </div>
+
         <form method="post" action="{% url 'websites:file_zip' website.pk %}">
         {% csrf_token %}
         <input type="hidden" name="root" value="{{ fm_root.key }}">
@@ -47,7 +55,7 @@
             <div class="p-6 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h2 class="text-xl font-black">Files</h2>
-                    <p class="text-sm text-slate-400 mt-1">Tick items and zip them, or use the per-file actions.</p>
+                    <p class="text-sm text-slate-400 mt-1">Tick items and zip them, or use the per-file actions. You can also drag files and folders onto this panel to upload them into the current folder.</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <input type="text" name="archive_name" value="archive.zip" class="form-input" style="max-width: 12rem">
@@ -137,25 +145,35 @@
         {% if fm_root %}
         <div class="panel-card p-6">
             <h2 class="text-xl font-black">Upload file</h2>
-            <form class="mt-4 space-y-4" method="post" enctype="multipart/form-data" action="{% url 'websites:file_upload' website.pk %}">
+            <form class="mt-4 space-y-4" method="post" enctype="multipart/form-data" action="{% url 'websites:file_upload' website.pk %}" data-fm-upload="files">
                 {% csrf_token %}
                 <input type="hidden" name="root" value="{{ fm_root.key }}">
                 <input type="hidden" name="path" value="{{ current_path }}">
                 <div><label class="form-label">File</label>{{ upload_form.uploaded_file }}</div>
-                <div><label class="form-label">Destination path</label>{{ upload_form.destination_path }}<p class="form-help">Leave blank to upload into the current folder with the file's own name. Maximum 64 MB.</p></div>
-                <button class="w-full rounded-2xl bg-plaza-500 px-4 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">Upload</button>
+                <div><label class="form-label">Destination path</label>{{ upload_form.destination_path }}<p class="form-help">Leave blank to upload into the current folder with each file's own name. With several files at once, a destination path is treated as a folder. Maximum 512 MB per file.</p></div>
+                                <div class="hidden space-y-2" data-upload-ui>
+                    <div class="h-2 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-plaza-500 rounded-full" style="width:0%" data-upload-bar></div></div>
+                    <p class="text-sm text-slate-300" data-upload-status></p>
+                    <ul class="text-sm space-y-1" data-upload-files></ul>
+                </div>
+<button class="w-full rounded-2xl bg-plaza-500 px-4 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">Upload</button>
             </form>
         </div>
 
         <div class="panel-card p-6">
             <h2 class="text-xl font-black">Upload folder</h2>
-            <form class="mt-4 space-y-4" method="post" enctype="multipart/form-data" action="{% url 'websites:file_upload_folder' website.pk %}" data-folder-upload>
+            <form class="mt-4 space-y-4" method="post" enctype="multipart/form-data" action="{% url 'websites:file_upload_folder' website.pk %}" data-fm-upload="folder">
                 {% csrf_token %}
                 <input type="hidden" name="root" value="{{ fm_root.key }}">
                 <input type="hidden" name="path" value="{{ current_path }}">
                 <div><label class="form-label">Folder</label><input type="file" name="folder_files" webkitdirectory directory multiple class="form-input"></div>
-                <p class="form-help">The folder's structure is preserved and uploaded into the current folder.</p>
-                <button class="w-full rounded-2xl bg-plaza-500 px-4 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">Upload folder</button>
+                <p class="form-help">The folder's structure is preserved and uploaded into the current folder. Maximum 512 MB per file. When an upload finishes you stay on this page, ready to add another folder.</p>
+                                <div class="hidden space-y-2" data-upload-ui>
+                    <div class="h-2 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-plaza-500 rounded-full" style="width:0%" data-upload-bar></div></div>
+                    <p class="text-sm text-slate-300" data-upload-status></p>
+                    <ul class="text-sm space-y-1" data-upload-files></ul>
+                </div>
+<button class="w-full rounded-2xl bg-plaza-500 px-4 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">Upload folder</button>
             </form>
         </div>
 
@@ -184,17 +202,316 @@
     </aside>
 </div>
 <script>
-document.querySelectorAll('form[data-folder-upload]').forEach(function (form) {
-    form.addEventListener('submit', function () {
-        var input = form.querySelector('input[name="folder_files"]');
-        Array.prototype.forEach.call(input.files, function (file) {
-            var hidden = document.createElement('input');
-            hidden.type = 'hidden';
-            hidden.name = 'folder_paths';
-            hidden.value = file.webkitRelativePath || file.name;
-            form.appendChild(hidden);
+(function () {
+    var MAX_BYTES = {{ max_upload_bytes }};
+    var MAX_LABEL = '512 MB';
+    function fmt(bytes) { return (bytes / 1048576).toFixed(1) + ' MB'; }
+    function supported() { return !!(window.XMLHttpRequest && window.FormData); }
+
+    function sendForm(url, data, onprogress) {
+        return new Promise(function (resolve) {
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', url, true);
+            xhr.upload.addEventListener('progress', function (e) { if (onprogress) onprogress(e); });
+            xhr.addEventListener('load', function () {
+                resolve({ ok: xhr.status >= 200 && xhr.status < 400, status: xhr.status, url: xhr.responseURL || url });
+            });
+            xhr.addEventListener('error', function () { resolve({ ok: false, status: 0, url: url }); });
+            xhr.addEventListener('abort', function () { resolve({ ok: false, status: 0, url: url }); });
+            xhr.send(data);
         });
-    });
-});
+    }
+    function baseData(form) {
+        var data = new FormData();
+        ['csrfmiddlewaretoken', 'root', 'path'].forEach(function (field) {
+            var input = form.querySelector('input[name="' + field + '"]');
+            if (input) data.append(field, input.value);
+        });
+        return data;
+    }
+    function uiFor(form) {
+        return {
+            box: form.querySelector('[data-upload-ui]'),
+            bar: form.querySelector('[data-upload-bar]'),
+            status: form.querySelector('[data-upload-status]'),
+            list: form.querySelector('[data-upload-files]'),
+            button: form.querySelector('button[type="submit"]')
+        };
+    }
+    function makeLine(list, name) {
+        var li = document.createElement('li');
+        li.textContent = name + ' \u2014 queued';
+        if (list) list.appendChild(li);
+        return li;
+    }
+    function refusedText(name) { return name + ' \u2014 refused: larger than the ' + MAX_LABEL + ' per-file limit'; }
+    function failedText(name, res) { return name + ' \u2014 failed' + (res.status ? ' (server returned ' + res.status + ')' : ' (connection dropped)'); }
+
+    // ---------- Upload file form: multi-file queue, per-file progress ----------
+    var filesForm = document.querySelector('form[data-fm-upload="files"]');
+    if (filesForm) {
+        filesForm.addEventListener('submit', function (event) {
+            var input = filesForm.querySelector('input[name="uploaded_file"]');
+            var files = input && input.files ? Array.prototype.slice.call(input.files) : [];
+            if (!files.length || !supported()) return; // native submit; the server validates
+            event.preventDefault();
+            var ui = uiFor(filesForm);
+            if (ui.box) ui.box.classList.remove('hidden');
+            if (ui.button) ui.button.disabled = true;
+            var destInput = filesForm.querySelector('input[name="destination_path"]');
+            var accepted = [], refused = 0, total = 0, lines = {};
+            files.forEach(function (file) {
+                var li = makeLine(ui.list, file.name);
+                lines[file.name + ':' + file.size] = li;
+                if (file.size > MAX_BYTES) { li.textContent = refusedText(file.name); refused++; }
+                else { accepted.push(file); total += file.size; }
+            });
+            if (!accepted.length) {
+                if (ui.status) ui.status.textContent = 'Nothing to upload \u2014 every selected file exceeds the ' + MAX_LABEL + ' per-file limit.';
+                if (ui.button) ui.button.disabled = false;
+                return;
+            }
+            var doneBytes = 0, doneCount = 0, failures = 0, lastURL = null;
+            (function next(index) {
+                if (index >= accepted.length) {
+                    if (doneCount > 0) {
+                        if (ui.status) ui.status.textContent = failures + refused > 0
+                            ? 'Finished: ' + doneCount + ' uploaded, ' + (failures + refused) + ' not uploaded. Loading the updated file list\u2026'
+                            : 'Upload complete \u2014 loading the updated file list\u2026';
+                        window.location.href = lastURL || window.location.href;
+                    } else {
+                        if (ui.status) ui.status.textContent = 'Upload failed \u2014 no file was accepted. See the list above and try again.';
+                        if (ui.button) ui.button.disabled = false;
+                    }
+                    return;
+                }
+                var file = accepted[index];
+                var li = lines[file.name + ':' + file.size];
+                var data = baseData(filesForm);
+                if (destInput) data.append('destination_path', destInput.value);
+                data.append('uploaded_file', file);
+                sendForm(filesForm.action, data, function (e) {
+                    var loaded = doneBytes + (e.loaded || 0);
+                    if (ui.bar && total > 0) ui.bar.style.width = (loaded * 100 / total) + '%';
+                    li.textContent = file.name + ' \u2014 uploading ' + fmt(e.loaded || 0) + ' of ' + fmt(file.size);
+                    if (ui.status) ui.status.textContent = 'Uploading file ' + (index + 1) + ' of ' + accepted.length + ' \u2014 ' + file.name;
+                }).then(function (res) {
+                    if (res.ok) { doneBytes += file.size; doneCount++; lastURL = res.url; li.textContent = file.name + ' \u2014 done'; }
+                    else { failures++; li.textContent = failedText(file.name, res); }
+                    next(index + 1);
+                });
+            })(0);
+        });
+    }
+
+    // ---------- Upload folder form: one folder per pick, progress, stays in place ----------
+    var folderForm = document.querySelector('form[data-fm-upload="folder"]');
+    if (folderForm) {
+        folderForm.addEventListener('submit', function (event) {
+            var input = folderForm.querySelector('input[name="folder_files"]');
+            var files = input && input.files ? Array.prototype.slice.call(input.files) : [];
+            if (!files.length) return;
+            if (!supported()) {
+                // Native fallback: the server needs folder_paths alongside the files.
+                files.forEach(function (file) {
+                    var hidden = document.createElement('input');
+                    hidden.type = 'hidden';
+                    hidden.name = 'folder_paths';
+                    hidden.value = file.webkitRelativePath || file.name;
+                    folderForm.appendChild(hidden);
+                });
+                return;
+            }
+            event.preventDefault();
+            var ui = uiFor(folderForm);
+            if (ui.box) ui.box.classList.remove('hidden');
+            if (ui.button) ui.button.disabled = true;
+            var data = baseData(folderForm);
+            var kept = 0, total = 0;
+            files.forEach(function (file) {
+                var rel = file.webkitRelativePath || file.name;
+                var li = makeLine(ui.list, rel);
+                if (file.size > MAX_BYTES) { li.textContent = refusedText(rel); return; }
+                data.append('folder_files', file);
+                data.append('folder_paths', rel);
+                kept++; total += file.size;
+            });
+            if (!kept) {
+                if (ui.status) ui.status.textContent = 'Nothing to upload \u2014 every file in the folder exceeds the ' + MAX_LABEL + ' per-file limit.';
+                if (ui.button) ui.button.disabled = false;
+                return;
+            }
+            if (ui.status) ui.status.textContent = 'Uploading folder \u2014 ' + kept + ' file' + (kept === 1 ? '' : 's') + ', ' + fmt(total) + '\u2026';
+            sendForm(folderForm.action, data, function (e) {
+                if (ui.bar && e.lengthComputable && e.total) ui.bar.style.width = (e.loaded * 100 / e.total) + '%';
+                if (ui.status) ui.status.textContent = 'Uploading folder \u2014 ' + fmt(e.loaded || 0) + ' of ' + fmt(e.total || total);
+            }).then(function (res) {
+                if (res.ok) {
+                    if (ui.bar) ui.bar.style.width = '100%';
+                    if (ui.status) ui.status.textContent = 'Folder uploaded \u2014 loading the updated file list\u2026';
+                    window.location.href = res.url;
+                } else {
+                    if (ui.status) ui.status.textContent = 'Folder upload failed' + (res.status ? ' \u2014 the server returned ' + res.status : ' \u2014 the connection dropped') + '. Nothing was copied; try again.';
+                    if (ui.button) ui.button.disabled = false;
+                }
+            });
+        });
+    }
+
+    // ---------- Drag and drop: files AND folders, structure preserved ----------
+    var dz = document.getElementById('fm-dropzone');
+    var dropUI = document.getElementById('fm-drop-ui');
+    if (dz && dropUI && filesForm && folderForm) {
+        function dropBar() { return dropUI.querySelector('[data-drop-bar]'); }
+        function dropStatus() { return dropUI.querySelector('[data-drop-status]'); }
+        function dropLine(name) { return makeLine(dropUI.querySelector('[data-drop-files]'), name); }
+        function unsupportedNote() {
+            dropUI.classList.remove('hidden');
+            dropStatus().textContent = 'Drag-and-drop upload is not supported in this browser \u2014 please use the upload forms.';
+        }
+        function readEntries(reader) {
+            return new Promise(function (resolve, reject) {
+                var all = [];
+                (function pump() {
+                    reader.readEntries(function (batch) {
+                        if (!batch.length) { resolve(all); return; }
+                        all = all.concat(Array.prototype.slice.call(batch));
+                        pump();
+                    }, reject);
+                })();
+            });
+        }
+        function traverse(entry, base, out) {
+            if (entry.isFile) {
+                return new Promise(function (resolve) {
+                    entry.file(function (file) { out.push({ file: file, rel: base + entry.name }); resolve(); });
+                });
+            }
+            if (entry.isDirectory) {
+                return readEntries(entry.createReader()).then(function (children) {
+                    return children.reduce(function (chain, child) {
+                        return chain.then(function () { return traverse(child, base + entry.name + '/', out); });
+                    }, Promise.resolve());
+                });
+            }
+            return Promise.resolve();
+        }
+        ['dragenter', 'dragover'].forEach(function (evt) {
+            dz.addEventListener(evt, function (e) {
+                e.preventDefault();
+                dz.style.outline = '2px dashed rgba(56,189,248,.85)';
+                dz.style.outlineOffset = '-6px';
+            });
+        });
+        ['dragleave', 'drop'].forEach(function (evt) {
+            dz.addEventListener(evt, function (e) {
+                e.preventDefault();
+                dz.style.outline = '';
+                dz.style.outlineOffset = '';
+            });
+        });
+        dz.addEventListener('drop', function (e) {
+            var dt = e.dataTransfer;
+            if (!dt) return;
+            var entries = [];
+            if (dt.items) {
+                Array.prototype.forEach.call(dt.items, function (item) {
+                    if (item.kind === 'file' && item.webkitGetAsEntry) {
+                        var entry = item.webkitGetAsEntry();
+                        if (entry) entries.push(entry);
+                    }
+                });
+            }
+            if (entries.length) {
+                if (!supported()) { unsupportedNote(); return; }
+                var collected = [];
+                entries.reduce(function (chain, entry) {
+                    return chain.then(function () { return traverse(entry, '', collected); });
+                }, Promise.resolve()).then(function () { handleDrop(collected); });
+            } else if (dt.files && dt.files.length) {
+                if (!supported()) { unsupportedNote(); return; }
+                handleDrop(Array.prototype.map.call(dt.files, function (f) { return { file: f, rel: f.name }; }));
+            }
+        });
+
+        function handleDrop(items) {
+            dropUI.classList.remove('hidden');
+            var loose = [], folders = {}, order = [];
+            items.forEach(function (item) {
+                var slash = item.rel.indexOf('/');
+                if (slash === -1) loose.push(item);
+                else {
+                    var top = item.rel.slice(0, slash);
+                    if (!folders[top]) { folders[top] = []; order.push(top); }
+                    folders[top].push(item);
+                }
+            });
+            var batches = [];
+            loose.forEach(function (item) { batches.push({ kind: 'file', items: [item] }); });
+            order.forEach(function (top) { batches.push({ kind: 'folder', label: top, items: folders[top] }); });
+            var totalBytes = 0;
+            batches.forEach(function (b) { b.items.forEach(function (i) { totalBytes += i.file.size; }); });
+            var doneBytes = 0, lastURL = null, anyOk = false;
+            batches.reduce(function (chain, batch) {
+                return chain.then(function () { return runBatch(batch); });
+            }, Promise.resolve()).then(function () {
+                if (anyOk) {
+                    dropStatus().textContent = 'Drop upload finished \u2014 loading the updated file list\u2026';
+                    window.location.href = lastURL || window.location.href;
+                } else {
+                    dropStatus().textContent = 'Drop upload finished \u2014 nothing was accepted. See the list above.';
+                }
+            });
+
+            function runBatch(batch) {
+                if (batch.kind === 'file') {
+                    var item = batch.items[0];
+                    var li = dropLine(item.rel);
+                    if (item.file.size > MAX_BYTES) {
+                        li.textContent = refusedText(item.rel);
+                        doneBytes += item.file.size;
+                        return Promise.resolve();
+                    }
+                    var data = baseData(filesForm);
+                    data.append('uploaded_file', item.file);
+                    return sendForm(filesForm.action, data, function (e) {
+                        var bar = dropBar();
+                        if (bar && totalBytes > 0) bar.style.width = ((doneBytes + (e.loaded || 0)) * 100 / totalBytes) + '%';
+                        li.textContent = item.rel + ' \u2014 uploading ' + fmt(e.loaded || 0) + ' of ' + fmt(item.file.size);
+                        dropStatus().textContent = 'Uploading dropped items\u2026';
+                    }).then(function (res) {
+                        doneBytes += item.file.size;
+                        if (res.ok) { anyOk = true; lastURL = res.url; li.textContent = item.rel + ' \u2014 done'; }
+                        else li.textContent = failedText(item.rel, res);
+                    });
+                }
+                var head = dropLine(batch.label + '/ (' + batch.items.length + ' files)');
+                var data2 = baseData(folderForm);
+                var kept = 0, batchBytes = 0;
+                batch.items.forEach(function (item) {
+                    if (item.file.size > MAX_BYTES) {
+                        dropLine(item.rel).textContent = refusedText(item.rel);
+                        doneBytes += item.file.size;
+                        return;
+                    }
+                    data2.append('folder_files', item.file);
+                    data2.append('folder_paths', item.rel);
+                    kept++; batchBytes += item.file.size;
+                });
+                if (!kept) return Promise.resolve();
+                head.textContent = batch.label + '/ \u2014 uploading ' + kept + ' files, ' + fmt(batchBytes);
+                return sendForm(folderForm.action, data2, function (e) {
+                    var bar = dropBar();
+                    if (bar && totalBytes > 0) bar.style.width = ((doneBytes + (e.loaded || 0)) * 100 / totalBytes) + '%';
+                    dropStatus().textContent = 'Uploading folder ' + batch.label + ' \u2014 ' + fmt(e.loaded || 0) + ' of ' + fmt(e.total || batchBytes);
+                }).then(function (res) {
+                    doneBytes += batchBytes;
+                    if (res.ok) { anyOk = true; lastURL = res.url; head.textContent = batch.label + '/ \u2014 done (' + kept + ' files)'; }
+                    else head.textContent = failedText(batch.label + '/', res);
+                });
+            }
+        }
+    }
+})();
 </script>
 {% endblock %}

@@ -33,6 +33,7 @@ HELPER_PATH = '/usr/local/bin/plazapanel-fileops'
 STAGE_ROOT = Path('/tmp/plazapanel-fm-stage')
 APPS_ROOT = Path('/srv/plazapanel-apps')
 MAX_TEXT_BYTES = 2 * 1024 * 1024
+MAX_UPLOAD_BYTES = 512 * 1024 * 1024  # per-file FM upload cap; mirrors the root helper and the deploy path
 
 EDITABLE_EXTENSIONS = {
     '.py', '.html', '.htm', '.css', '.js', '.mjs', '.txt', '.md', '.json',

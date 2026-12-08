@@ -22,6 +22,7 @@ from server.php_versions import get_php_info
 
 from .file_manager import FileManagerError, get_php_readiness
 from .fileops import (
+    MAX_UPLOAD_BYTES,
     cleanup_staging,
     download_response,
     encode_content,
@@ -80,6 +81,7 @@ def fm_browse(request, pk):
             'active_nav': 'websites',
             'website': website,
             'manager_error': str(exc),
+            'max_upload_bytes': MAX_UPLOAD_BYTES,
             'roots': [],
             'entries': [],
             'upload_form': WebsiteFileUploadForm(),
@@ -124,6 +126,7 @@ def fm_browse(request, pk):
         'breadcrumbs': breadcrumbs,
         'entries': entries,
         'manager_error': manager_error,
+        'max_upload_bytes': MAX_UPLOAD_BYTES,
         'upload_form': WebsiteFileUploadForm(),
         'php_readiness': get_php_readiness(),
         'selected_php_info': get_php_info(website.php_version) if website.php_enabled else None,
@@ -136,24 +139,49 @@ def fm_browse(request, pk):
 @require_POST
 def fm_upload(request, pk):
     website, fm_root, current = _setup(request, pk)
-    form = WebsiteFileUploadForm(request.POST, request.FILES)
-    if not form.is_valid():
+    files = request.FILES.getlist('uploaded_file')
+    if not files:
         messages.error(request, 'Choose a file to upload.')
         return redirect(_browse_url(website, fm_root, current))
-    uploaded = form.cleaned_data['uploaded_file']
-    destination = (form.cleaned_data.get('destination_path') or '').strip()
-    dest_rel = destination if destination else _join(current, Path(uploaded.name).name)
-    staging = None
-    try:
-        staging = stage_single(uploaded)
-        result = run_op(fm_root, 'upload', staging=str(staging), path=dest_rel)
-        messages.success(request, f'Uploaded {dest_rel} ({result.get("size", 0)} bytes).')
-    except FileManagerError as exc:
-        return _fail(request, website, fm_root, current, exc)
-    finally:
-        if staging is not None:
-            cleanup_staging(staging)
-    return redirect(_browse_url(website, fm_root, _parent(dest_rel)))
+    destination = (request.POST.get('destination_path') or '').strip()
+    uploaded_labels = []
+    last_parent = current
+    for uploaded in files:
+        name = Path(uploaded.name).name
+        if uploaded.size > MAX_UPLOAD_BYTES:
+            messages.error(
+                request,
+                f'{name} is larger than the 512 MB per-file limit and was not uploaded.',
+            )
+            continue
+        if destination and len(files) == 1:
+            dest_rel = destination
+        elif destination:
+            # With several files the destination is treated as a folder.
+            dest_rel = _join(destination, name)
+        else:
+            dest_rel = _join(current, name)
+        staging = None
+        try:
+            staging = stage_single(uploaded)
+            result = run_op(fm_root, 'upload', staging=str(staging), path=dest_rel)
+        except FileManagerError as exc:
+            messages.error(request, f'{name}: {exc}')
+        else:
+            uploaded_labels.append((dest_rel, result.get('size', 0)))
+            last_parent = _parent(dest_rel)
+        finally:
+            if staging is not None:
+                cleanup_staging(staging)
+    if len(uploaded_labels) == 1:
+        dest_rel, size = uploaded_labels[0]
+        messages.success(request, f'Uploaded {dest_rel} ({size} bytes).')
+    elif uploaded_labels:
+        names = ', '.join(dest for dest, _size in uploaded_labels)
+        messages.success(
+            request, f'Uploaded {len(uploaded_labels)} files: {names}.'
+        )
+    return redirect(_browse_url(website, fm_root, last_parent))
 
 
 @login_required
@@ -168,7 +196,17 @@ def fm_upload_folder(request, pk):
     if len(files) > 2000:
         messages.error(request, 'Folder uploads are limited to 2,000 files at a time.')
         return redirect(_browse_url(website, fm_root, current))
-    pairs = [(_join(current, rel), f) for rel, f in zip(paths, files)]
+    pairs = []
+    for rel, uploaded in zip(paths, files):
+        if uploaded.size > MAX_UPLOAD_BYTES:
+            messages.error(
+                request,
+                f'{rel} is larger than the 512 MB per-file limit and was skipped.',
+            )
+            continue
+        pairs.append((_join(current, rel), uploaded))
+    if not pairs:
+        return redirect(_browse_url(website, fm_root, current))
     staging_dir = None
     try:
         staging_dir = stage_tree(pairs)

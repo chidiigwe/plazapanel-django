@@ -31,7 +31,7 @@ import zipfile
 from pathlib import Path
 
 MAX_TEXT_BYTES = 2 * 1024 * 1024
-MAX_UPLOAD_BYTES = 64 * 1024 * 1024
+MAX_UPLOAD_BYTES = 512 * 1024 * 1024
 MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
 MAX_EXTRACT_ENTRIES = 50_000
 MAX_EXTRACT_BYTES = 2 * 1024 * 1024 * 1024
@@ -261,7 +261,7 @@ def op_upload(root, job):
     if not staging.is_file():
         fail('Staged upload not found.')
     if staging.stat().st_size > MAX_UPLOAD_BYTES:
-        fail('Upload exceeds the 64 MB limit.')
+        fail('Upload exceeds the 512 MB limit.')
     dest = target_path(root, job.get('path'), follow_final=False)
     assert_not_protected(root, dest)
     if dest.is_symlink():
@@ -283,7 +283,7 @@ def op_upload_tree(root, job):
         if not staged.is_file():
             fail('A staged file is missing; nothing was copied.')
         if staged.stat().st_size > MAX_UPLOAD_BYTES:
-            fail('A file exceeds the 64 MB limit; nothing was copied.')
+            fail('A file exceeds the 512 MB limit; nothing was copied.')
     for item in manifest:
         staged = staging_dir / str(item['staged'])
         dest = target_path(root, item['path'], follow_final=False)

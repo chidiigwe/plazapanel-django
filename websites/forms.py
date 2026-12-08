@@ -108,11 +108,41 @@ class WebsiteForm(forms.ModelForm):
         return cleaned
 
 
+class MultipleFileInput(forms.ClearableFileInput):
+    allow_multiple_selected = True
+
+
+class MultipleFileField(forms.FileField):
+    """A FileField whose cleaned value is always a list of files."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault(
+            'widget', MultipleFileInput(attrs={'class': 'form-input'})
+        )
+        super().__init__(*args, **kwargs)
+
+    def clean(self, data, initial=None):
+        single_file_clean = super().clean
+        if isinstance(data, (list, tuple)):
+            return [single_file_clean(item, initial) for item in data]
+        return [single_file_clean(data, initial)]
+
+
 class WebsiteFileUploadForm(forms.Form):
-    uploaded_file = forms.FileField(
-        widget=forms.ClearableFileInput(attrs={'class': 'form-input'}),
-        help_text='Upload a web file into public_html. The lite file manager blocks scripts such as .sh and .py.',
+    uploaded_file = MultipleFileField(
+        help_text='Upload one or more files into the current folder. Each file may be up to 512 MB.',
     )
+
+    def clean_uploaded_file(self):
+        uploaded = self.cleaned_data['uploaded_file']
+        from .fileops import MAX_UPLOAD_BYTES
+        files = uploaded if isinstance(uploaded, (list, tuple)) else [uploaded]
+        for candidate in files:
+            if candidate and candidate.size > MAX_UPLOAD_BYTES:
+                raise forms.ValidationError(
+                    'That file is larger than the 512 MB per-file limit.'
+                )
+        return uploaded
     destination_path = forms.CharField(
         required=False,
         widget=forms.TextInput(attrs={'class': 'form-input', 'placeholder': 'Optional: css/style.css or index.php'}),

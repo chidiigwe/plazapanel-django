@@ -35,7 +35,7 @@ from .fileops import (
     stage_tree,
 )
 from .forms import WebsiteFileCreateForm, WebsiteFileEditForm, WebsiteFileUploadForm
-from .models import Website
+from .models import UploadSession, Website
 from .views import _provisioning_context, _require_file_access, owned_object_or_404
 
 
@@ -116,6 +116,17 @@ def fm_browse(request, pk):
     for part in [p for p in current.split('/') if p]:
         accumulated = _join(accumulated, part)
         breadcrumbs.append({'label': part, 'path': accumulated})
+    upload_session = (
+        UploadSession.objects.filter(
+            website=website,
+            created_by=request.user,
+            root_key=fm_root.key,
+            base_path=current,
+            state__in=UploadSession.REUSABLE_STATES,
+        )
+        .order_by('-updated_at')
+        .first()
+    )
     context = {
         'active_nav': 'websites',
         'website': website,
@@ -126,6 +137,7 @@ def fm_browse(request, pk):
         'breadcrumbs': breadcrumbs,
         'entries': entries,
         'manager_error': manager_error,
+        'upload_session': upload_session,
         'max_upload_bytes': MAX_UPLOAD_BYTES,
         'upload_form': WebsiteFileUploadForm(),
         'php_readiness': get_php_readiness(),

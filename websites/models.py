@@ -269,3 +269,91 @@ class Website(models.Model):
         if self.client_can_deploy:
             controls.append('ZIP deployment')
         return ', '.join(controls) if controls else 'View-only client access'
+
+
+class UploadSession(models.Model):
+    """A manifest-first file-manager upload.
+
+    The client declares the whole tree it intends to send (folders —
+    including empty ones — and files with their sizes) before any file
+    travels. The session is the durable, server-side record of that
+    intent: folders are created up front, files are confirmed one by
+    one against it, and re-opening the same manifest resumes where a
+    previous attempt stopped instead of starting over.
+    """
+
+    class State(models.TextChoices):
+        OPEN = 'open', 'Open'
+        UPLOADING = 'uploading', 'Uploading'
+        COMPLETE = 'complete', 'Complete'
+        INCOMPLETE = 'incomplete', 'Incomplete'
+        ABANDONED = 'abandoned', 'Abandoned'
+
+    # A session in one of these states is re-opened when the same
+    # manifest is submitted again (the resume path).
+    REUSABLE_STATES = (State.OPEN, State.UPLOADING, State.INCOMPLETE)
+
+    website = models.ForeignKey(
+        Website, on_delete=models.CASCADE, related_name='upload_sessions'
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='upload_sessions',
+    )
+    root_key = models.CharField(max_length=32)
+    base_path = models.CharField(max_length=1024, blank=True, default='')
+    fingerprint = models.CharField(max_length=64, db_index=True)
+    state = models.CharField(
+        max_length=16, choices=State.choices, default=State.OPEN, db_index=True
+    )
+    verify_report = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+        indexes = [
+            models.Index(fields=['website', 'fingerprint']),
+        ]
+
+    def __str__(self):
+        return f'Upload session {self.pk} for {self.website} ({self.state})'
+
+
+class UploadEntry(models.Model):
+    """One folder or file declared in an UploadSession's manifest."""
+
+    class State(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        PRESENT = 'present', 'Already on the server'
+        CONFIRMED = 'confirmed', 'Confirmed'
+        FAILED = 'failed', 'Failed'
+        REFUSED = 'refused', 'Refused'
+
+    session = models.ForeignKey(
+        UploadSession, on_delete=models.CASCADE, related_name='entries'
+    )
+    rel_path = models.CharField(max_length=1024)
+    is_dir = models.BooleanField(default=False)
+    size = models.BigIntegerField(default=0)
+    state = models.CharField(
+        max_length=16, choices=State.choices, default=State.PENDING, db_index=True
+    )
+    error = models.TextField(blank=True, default='')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['rel_path']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['session', 'rel_path'], name='uniq_upload_entry_path'
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['session', 'state']),
+        ]
+
+    def __str__(self):
+        kind = 'dir' if self.is_dir else 'file'
+        return f'{kind} {self.rel_path} ({self.state})'

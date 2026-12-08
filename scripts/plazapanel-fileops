@@ -13,8 +13,8 @@ Protocol: one JSON object on stdin, one JSON object on stdout
 ``download`` op is the exception: on success it streams raw bytes (or a
 zip) to stdout instead of JSON.
 
-Ops: list, read, write, create, mkdir, upload, upload_tree, rename,
-copy, move, delete, zip, extract.
+Ops: list, read, write, create, mkdir, mkdir_tree, stat_tree, upload,
+upload_tree, rename, copy, move, delete, zip, extract.
 """
 
 from __future__ import annotations
@@ -497,12 +497,75 @@ def op_download(root, job):
     fail('Path does not exist.')
 
 
+
+def op_mkdir_tree(root, job):
+    """Create many folders in one call (an upload manifest's skeleton).
+
+    Each path is confined exactly like op_mkdir's; a safety violation
+    aborts the whole call, while ordinary per-path outcomes are
+    reported back so the caller can mark each manifest folder.
+    """
+    paths = job.get('paths') or []
+    if not isinstance(paths, list) or len(paths) > 5000:
+        fail('Too many folders in one request.')
+    results = {}
+    created = 0
+    existing = 0
+    for raw in paths:
+        path = target_path(root, raw, follow_final=False)
+        assert_not_protected(root, path)
+        if path.is_symlink():
+            fail(f'Refusing to create a folder over a symlink: {raw}')
+        if path.is_dir():
+            results[str(raw)] = 'exists'
+            existing += 1
+            continue
+        if path.exists():
+            fail(f'A file already exists where a folder belongs: {raw}')
+        path.mkdir(parents=True)
+        results[str(raw)] = 'created'
+        created += 1
+    return {'results': results, 'created': created, 'existing': existing}
+
+
+def op_stat_tree(root, job):
+    """Report existence/type/size for many paths in one call.
+
+    Used to reconcile an upload manifest against the disk (resume
+    detection and the completion check). The final component is never
+    followed: a symlink is reported as a symlink, never as the file it
+    points at, so a link can never masquerade as an uploaded file.
+    """
+    paths = job.get('paths') or []
+    if not isinstance(paths, list) or len(paths) > 20000:
+        fail('Too many paths in one request.')
+    results = {}
+    for raw in paths:
+        path = target_path(root, raw, follow_final=False)
+        try:
+            info = path.lstat()
+        except OSError:
+            results[str(raw)] = {'exists': False}
+            continue
+        is_link = path.is_symlink()
+        is_dir = path.is_dir() and not is_link
+        results[str(raw)] = {
+            'exists': True,
+            'is_dir': bool(is_dir),
+            'is_link': bool(is_link),
+            'size': 0 if is_dir else info.st_size,
+        }
+    return {'results': results}
+
+
 OPS = {
     'list': op_list,
     'read': op_read,
     'write': op_write,
     'create': op_create,
     'mkdir': op_mkdir,
+    'mkdir_tree': op_mkdir_tree,
+    'stat_tree': op_stat_tree,
     'upload': op_upload,
     'upload_tree': op_upload_tree,
     'rename': op_rename,

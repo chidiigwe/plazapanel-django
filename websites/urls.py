@@ -1,5 +1,5 @@
 from django.urls import path
-from . import file_views, views
+from . import file_views, upload_sessions, views
 
 app_name = 'websites'
 
@@ -21,6 +21,11 @@ urlpatterns = [
     path('<int:pk>/deploy/zip/', views.deploy_zip, name='deploy_zip'),
     path('<int:pk>/files/upload/', file_views.fm_upload, name='file_upload'),
     path('<int:pk>/files/upload-folder/', file_views.fm_upload_folder, name='file_upload_folder'),
+    path('<int:pk>/files/upload-session/', upload_sessions.upload_session_create, name='file_upload_session_create'),
+    path('<int:pk>/files/upload-session/<int:session_id>/state/', upload_sessions.upload_session_state, name='file_upload_session_state'),
+    path('<int:pk>/files/upload-session/<int:session_id>/file/', upload_sessions.upload_session_file, name='file_upload_session_file'),
+    path('<int:pk>/files/upload-session/<int:session_id>/complete/', upload_sessions.upload_session_complete, name='file_upload_session_complete'),
+    path('<int:pk>/files/upload-session/<int:session_id>/abandon/', upload_sessions.upload_session_abandon, name='file_upload_session_abandon'),
     path('<int:pk>/files/mkdir/', file_views.fm_mkdir, name='file_mkdir'),
     path('<int:pk>/files/rename/', file_views.fm_rename, name='file_rename'),
     path('<int:pk>/files/copy/', file_views.fm_copy, name='file_copy'),

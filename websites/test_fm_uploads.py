@@ -331,7 +331,7 @@ class UploaderInvariantTests(TestCase):
         self.assertIn('confirmedBytes', content)
         self.assertIn('Confirmed on the server', content)
         # The bar is driven by confirmedBytes, never by xhr.upload bytes.
-        self.assertIn('this.confirmedBytes * 100 / this.foundBytes', content)
+        self.assertIn('this.confirmedBytes * 100 / this.totalBytes', content)
 
     def test_no_monolithic_folder_request(self):
         content = self._page()
@@ -339,7 +339,7 @@ class UploaderInvariantTests(TestCase):
         self.assertNotIn("append('folder_files'", content)
         self.assertNotIn('append("folder_files"', content)
         # Per-file requests go to the single-file endpoint field.
-        self.assertIn("append('uploaded_file', item.file)", content)
+        self.assertIn("append('uploaded_file', self.localFiles[entry.path])", content)
 
     def test_timeout_stall_and_scan_error_surfacing(self):
         content = self._page()

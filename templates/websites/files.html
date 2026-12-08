@@ -27,6 +27,16 @@
             {% endif %}
             {% if fm_root.note %}<p class="mt-4 rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4 text-amber-100 text-sm">{{ fm_root.note }}</p>{% endif %}
             {% if manager_error %}<p class="mt-4 rounded-2xl border border-red-400/20 bg-red-400/10 p-4 text-red-100">{{ manager_error }}</p>{% endif %}
+            {% if upload_session %}
+            <div class="mt-4 rounded-2xl border border-plaza-500/30 bg-plaza-500/10 p-4 text-sm" id="fm-session-banner">
+                <p class="font-bold">An upload session is unfinished in this folder.</p>
+                <p class="text-slate-300 mt-1">Its state is saved on the server. View it, or simply drop or pick the same folder again — files already on the server will be skipped.</p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <button type="button" class="rounded-xl bg-plaza-500 px-3 py-1.5 text-xs font-black text-slate-950 hover:bg-plaza-400" data-session-resume="{{ upload_session.pk }}">View session</button>
+                    <button type="button" class="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/10" data-session-abandon data-session-id="{{ upload_session.pk }}">Discard session</button>
+                </div>
+            </div>
+            {% endif %}
             {% if fm_root %}
             <nav class="mt-4 text-sm text-slate-300">
                 <a class="font-bold hover:underline" href="{% url 'websites:files' website.pk %}?root={{ fm_root.key }}&path=">/</a>
@@ -40,10 +50,14 @@
 
         {% if fm_root %}
         <div id="fm-drop-ui" class="panel-card p-6 hidden">
-            <h2 class="text-xl font-black">Drop upload</h2>
-            <p class="text-sm text-slate-400 mt-1">Dropped files and folders, uploading into the current folder.</p>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <h2 class="text-xl font-black">Upload session</h2>
+                <button type="button" class="hidden rounded-xl border border-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/10" data-session-abandon>Discard session</button>
+            </div>
+            <p class="text-sm text-slate-400 mt-1">The panel first records the whole tree — folders included — and creates the folders on the server. Each file is then confirmed onto the server against that list. An interrupted upload can be resumed: files already on the server are skipped.</p>
             <div class="mt-4 h-2 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-plaza-500 rounded-full" style="width:0%" data-drop-bar></div></div>
             <p class="text-sm text-slate-300 mt-2" data-drop-status></p>
+            <ul class="text-sm space-y-1 mt-2" data-session-folders></ul>
             <ul class="text-sm space-y-1 mt-2" data-drop-files></ul>
         </div>
 
@@ -151,11 +165,6 @@
                 <input type="hidden" name="path" value="{{ current_path }}">
                 <div><label class="form-label">File</label>{{ upload_form.uploaded_file }}</div>
                 <div><label class="form-label">Destination path</label>{{ upload_form.destination_path }}<p class="form-help">Leave blank to upload into the current folder with each file's own name. With several files at once, a destination path is treated as a folder. Maximum 512 MB per file.</p></div>
-                                <div class="hidden space-y-2" data-upload-ui>
-                    <div class="h-2 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-plaza-500 rounded-full" style="width:0%" data-upload-bar></div></div>
-                    <p class="text-sm text-slate-300" data-upload-status></p>
-                    <ul class="text-sm space-y-1" data-upload-files></ul>
-                </div>
 <button class="w-full rounded-2xl bg-plaza-500 px-4 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">Upload</button>
             </form>
         </div>
@@ -168,11 +177,6 @@
                 <input type="hidden" name="path" value="{{ current_path }}">
                 <div><label class="form-label">Folder</label><input type="file" name="folder_files" webkitdirectory directory multiple class="form-input"></div>
                 <p class="form-help">The folder's structure is preserved and uploaded into the current folder. Maximum 512 MB per file. When an upload finishes you stay on this page, ready to add another folder.</p>
-                                <div class="hidden space-y-2" data-upload-ui>
-                    <div class="h-2 rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-plaza-500 rounded-full" style="width:0%" data-upload-bar></div></div>
-                    <p class="text-sm text-slate-300" data-upload-status></p>
-                    <ul class="text-sm space-y-1" data-upload-files></ul>
-                </div>
 <button class="w-full rounded-2xl bg-plaza-500 px-4 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">Upload folder</button>
             </form>
         </div>
@@ -210,57 +214,80 @@
     var REQUEST_TIMEOUT_MS = 15 * 60 * 1000;
     var MAX_LINES = 300;
 
+    var CREATE_URL = '{% url "websites:file_upload_session_create" website.pk %}';
+    var STATE_URL = '{% url "websites:file_upload_session_state" website.pk 0 %}';
+    var FILE_URL = '{% url "websites:file_upload_session_file" website.pk 0 %}';
+    var COMPLETE_URL = '{% url "websites:file_upload_session_complete" website.pk 0 %}';
+    var ABANDON_URL = '{% url "websites:file_upload_session_abandon" website.pk 0 %}';
+    function withSid(url, sid) { return url.replace('/upload-session/0/', '/upload-session/' + sid + '/'); }
+
     function fmt(bytes) { return (bytes / 1048576).toFixed(1) + ' MB'; }
     function supported() { return !!(window.XMLHttpRequest && window.FormData); }
     function trimSlash(s) { return (s || '').replace(/\/+$/, ''); }
-    function joinDest(current, rel) { return current ? trimSlash(current) + '/' + rel : rel; }
-    function currentPathOf(form) {
-        var input = form.querySelector('input[name="path"]');
+    function fieldOf(form, name) {
+        var input = form ? form.querySelector('input[name="' + name + '"]') : null;
         return input ? input.value : '';
+    }
+    function topFolder(rel) {
+        var i = rel.indexOf('/');
+        return i === -1 ? null : rel.slice(0, i);
+    }
+    function ancestorsOf(rel) {
+        var parts = rel.split('/');
+        var out = [];
+        for (var i = 1; i < parts.length; i++) out.push(parts.slice(0, i).join('/'));
+        return out;
     }
 
     // ------------------------------------------------------------------
     // INVARIANT (pinned by websites/test_fm_uploads.py):
-    // The progress bar and the headline counters advance ONLY inside
-    // Queue._confirm() and Queue._fail(), which run exclusively from a
-    // completed XHR whose JSON response names the file as stored by the
-    // server. xhr.upload 'progress' events NEVER touch confirmedBytes or
-    // confirmedCount — they only rewrite the in-flight file's line as
-    // "sending". Bytes handed to the network are not upload progress:
-    // an intermediary can accept every byte and still deliver nothing,
-    // which is exactly how a full bar once accompanied zero arrivals.
+    // Uploads are manifest-first. The client declares the whole tree
+    // (folders — empty ones included — and files with sizes); the
+    // server records it as a session, creates the folders, and from
+    // then on the progress bar and counters render ONLY server session
+    // state: applySession() is the single place confirmedBytes and
+    // confirmedCount are assigned, and it is fed exclusively by server
+    // responses (manifest open, per-file confirmations, the completion
+    // check). xhr.upload 'progress' events only rewrite an in-flight
+    // file's line as "sending" — bytes handed to the network are not
+    // progress, because an intermediary can accept every byte and
+    // still deliver nothing.
     // ------------------------------------------------------------------
 
-    function sendOne(url, data, onsend) {
+    function xhrPost(url, data, onsend) {
         return new Promise(function (resolve) {
             var xhr = new XMLHttpRequest();
             xhr.open('POST', url, true);
             xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
             xhr.timeout = REQUEST_TIMEOUT_MS;
-            xhr.upload.addEventListener('progress', function (e) { if (onsend) onsend(e.loaded || 0); });
+            if (onsend) xhr.upload.addEventListener('progress', function (e) { onsend(e.loaded || 0); });
             xhr.addEventListener('load', function () {
-                var parsed = null;
-                try { parsed = JSON.parse(xhr.responseText); } catch (err) { /* legacy non-JSON reply */ }
-                if (parsed && (parsed.uploaded || parsed.errors)) {
-                    var ok = (parsed.uploaded || []).length > 0;
-                    var error = null;
-                    if (!ok) {
-                        var errs = parsed.errors || [];
-                        error = errs.length ? (errs[0].error || 'the server did not store the file') : 'the server did not store the file';
-                    }
-                    resolve({ ok: ok, status: xhr.status, error: error });
-                } else {
-                    var good = xhr.status >= 200 && xhr.status < 400;
-                    resolve({ ok: good, status: xhr.status, error: good ? null : 'server returned ' + xhr.status });
-                }
+                var json = null;
+                try { json = JSON.parse(xhr.responseText); } catch (err) { /* non-JSON reply */ }
+                resolve({ status: xhr.status, json: json, error: null });
             });
-            xhr.addEventListener('error', function () { resolve({ ok: false, status: 0, error: 'connection dropped' }); });
-            xhr.addEventListener('abort', function () { resolve({ ok: false, status: 0, error: 'upload aborted' }); });
-            xhr.addEventListener('timeout', function () { resolve({ ok: false, status: 0, error: 'timed out — the server never answered' }); });
+            xhr.addEventListener('error', function () { resolve({ status: 0, json: null, error: 'connection dropped' }); });
+            xhr.addEventListener('abort', function () { resolve({ status: 0, json: null, error: 'upload aborted' }); });
+            xhr.addEventListener('timeout', function () { resolve({ status: 0, json: null, error: 'timed out — the server never answered' }); });
             xhr.send(data);
         });
     }
-
+    function xhrGet(url) {
+        return new Promise(function (resolve) {
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', url, true);
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+            xhr.timeout = 60000;
+            xhr.addEventListener('load', function () {
+                var json = null;
+                try { json = JSON.parse(xhr.responseText); } catch (err) { /* ignore */ }
+                resolve({ status: xhr.status, json: json, error: null });
+            });
+            xhr.addEventListener('error', function () { resolve({ status: 0, json: null, error: 'connection dropped' }); });
+            xhr.addEventListener('timeout', function () { resolve({ status: 0, json: null, error: 'timed out — the server never answered' }); });
+            xhr.send();
+        });
+    }
     function baseData(form) {
         var data = new FormData();
         ['csrfmiddlewaretoken', 'root', 'path'].forEach(function (field) {
@@ -269,144 +296,298 @@
         });
         return data;
     }
-    function uiFor(form) {
-        return {
-            box: form.querySelector('[data-upload-ui]'),
-            bar: form.querySelector('[data-upload-bar]'),
-            status: form.querySelector('[data-upload-status]'),
-            list: form.querySelector('[data-upload-files]'),
-            button: form.querySelector('button[type="submit"]')
-        };
-    }
-    function refusedText(name) { return name + ' — refused: larger than the ' + MAX_LABEL + ' per-file limit (not sent)'; }
 
-    // One queue for every source (file picker, folder picker, drag-and-drop).
-    // Producers feed it file by file as files become available; CONCURRENCY
-    // workers upload each file as its OWN request to the single-file
-    // endpoint, so no request ever carries more than one file, no folder
-    // can exceed a per-request limit, and every file is confirmed (or
-    // failed) by the server individually before the bar moves.
-    function Queue(ui, url, form) {
-        this.ui = ui; this.url = url; this.form = form;
-        this.pending = []; this.active = 0;
-        this.scanning = true; this.finished = false;
-        this.foundCount = 0; this.foundBytes = 0;
-        this.confirmedCount = 0; this.confirmedBytes = 0;
-        this.failedCount = 0; this.refusedCount = 0;
-        this.lastProgressAt = 0; this.stalled = false; this.lineCount = 0;
-        if (ui.box) ui.box.classList.remove('hidden');
-        if (ui.button) ui.button.disabled = true;
+    var filesForm = document.querySelector('form[data-fm-upload="files"]');
+    var folderForm = document.querySelector('form[data-fm-upload="folder"]');
+    var contextForm = filesForm || folderForm;
+    var panel = document.getElementById('fm-drop-ui');
+    var panelBar = panel ? panel.querySelector('[data-drop-bar]') : null;
+    var panelStatus = panel ? panel.querySelector('[data-drop-status]') : null;
+    var panelFolders = panel ? panel.querySelector('[data-session-folders]') : null;
+    var panelFiles = panel ? panel.querySelector('[data-drop-files]') : null;
+
+    function SessionRun() {
+        this.sessionId = null;
+        this.entries = {};        // rel -> entry payload (server state)
+        this.entryOrder = [];
+        this.totals = null;       // latest server totals
+        this.confirmedBytes = 0;  // mirror of totals.confirmed_bytes — server numbers only
+        this.confirmedCount = 0;  // mirror of totals.confirmed_files
+        this.totalBytes = 0;      // mirror of totals.bytes
+        this.totalFiles = 0;      // mirror of totals.files
+        this.localFiles = {};     // rel -> File (this run only)
+        this.pending = [];
+        this.active = 0;
+        this.scanning = false;
+        this.scanFiles = 0;
+        this.scanDirs = 0;
+        this.finished = false;
+        this.lastProgressAt = 0;
+        this.stalled = false;
+        this.refusedLocal = 0;
+        this.failedRun = 0;       // files that failed in this run (server entry stays pending)
+        this.lineCount = 0;
+        this.inflightLines = {};  // rel -> li
+        if (panel) panel.classList.remove('hidden');
         var self = this;
         this.watchdog = setInterval(function () { self._watch(); }, 1000);
         this._render();
     }
-    Queue.prototype._line = function (text, keep) {
-        var list = this.ui.list; if (!list) return null;
+    SessionRun.prototype._line = function (text, keep) {
+        if (!panelFiles) return null;
         var li = document.createElement('li');
         li.textContent = text;
         if (keep) li.setAttribute('data-keep', '1');
-        list.appendChild(li);
+        panelFiles.appendChild(li);
         this.lineCount++;
         if (this.lineCount > MAX_LINES) {
-            var kids = list.children;
+            var kids = panelFiles.children;
             for (var i = 0; i < kids.length; i++) {
-                if (!kids[i].getAttribute('data-keep')) { list.removeChild(kids[i]); this.lineCount--; break; }
+                if (!kids[i].getAttribute('data-keep')) { panelFiles.removeChild(kids[i]); this.lineCount--; break; }
             }
         }
         return li;
     };
-    Queue.prototype.add = function (file, rel, destination) {
-        this.foundCount++; this.foundBytes += file.size;
-        if (file.size > MAX_BYTES) {
-            this.refusedCount++;
-            this._line(refusedText(rel), true);
-            this._render(); this._maybeFinish();
-            return;
-        }
-        this.pending.push({ file: file, rel: rel, destination: destination, line: null });
-        this._render(); this._pump();
-    };
-    Queue.prototype.noteScanError = function (rel, message) {
-        this.failedCount++;
+    SessionRun.prototype.noteScanError = function (rel, message) {
+        this.failedRun++;
         this._line(rel + ' — could not be read: ' + message, true);
-        this._render(); this._maybeFinish();
+        this._render();
     };
-    Queue.prototype.endScan = function () {
-        this.scanning = false;
-        this._render(); this._maybeFinish();
+    SessionRun.prototype.refuseLocal = function (rel) {
+        this.refusedLocal++;
+        this._line(rel + ' — refused: larger than the ' + MAX_LABEL + ' per-file limit (not sent)', true);
+        this._render();
     };
-    Queue.prototype._pump = function () {
-        var self = this;
-        while (this.active < CONCURRENCY && this.pending.length) {
-            (function (item) {
-                self.active++;
-                item.line = self._line(item.rel + ' — sending…');
-                var data = baseData(self.form);
-                if (item.destination) data.append('destination_path', item.destination);
-                data.append('uploaded_file', item.file);
-                self.lastProgressAt = Date.now();
-                sendOne(self.url, data, function (loaded) {
-                    self.lastProgressAt = Date.now();
-                    if (item.line) item.line.textContent = item.rel + ' — sending: ' + fmt(loaded) + ' of ' + fmt(item.file.size) + ' handed to the network, waiting for the server to confirm';
-                }).then(function (res) {
-                    self.active--;
-                    if (res.ok) self._confirm(item); else self._fail(item, res);
-                    self._pump(); self._maybeFinish();
-                });
-            })(this.pending.shift());
+    // The ONLY place confirmed progress is assigned (see invariant).
+    SessionRun.prototype.applySession = function (payload, full) {
+        if (!payload) return;
+        if (payload.id) this.sessionId = payload.id;
+        if (payload.totals) {
+            this.totals = payload.totals;
+            this.confirmedBytes = payload.totals.confirmed_bytes;
+            this.confirmedCount = payload.totals.confirmed_files;
+            this.totalBytes = payload.totals.bytes;
+            this.totalFiles = payload.totals.files;
         }
-    };
-    Queue.prototype._confirm = function (item) {
-        // The ONLY place confirmed progress advances (see invariant above).
-        this.confirmedCount++; this.confirmedBytes += item.file.size;
-        if (item.line) item.line.textContent = item.rel + ' — done, stored on the server';
+        if (full && payload.entries) {
+            this.entries = {};
+            this.entryOrder = [];
+            var self = this;
+            payload.entries.forEach(function (entry) {
+                self.entries[entry.path] = entry;
+                self.entryOrder.push(entry.path);
+            });
+        }
         this._render();
     };
-    Queue.prototype._fail = function (item, res) {
-        this.failedCount++;
-        var msg = res.error || ('server returned ' + res.status);
-        if (item.line) { item.line.textContent = item.rel + ' — failed: ' + msg; item.line.setAttribute('data-keep', '1'); }
-        this._render();
+    SessionRun.prototype._render = function () {
+        if (!panelStatus) return;
+        if (panelBar) {
+            var pct = this.totalBytes > 0 ? (this.confirmedBytes * 100 / this.totalBytes) : 0;
+            panelBar.style.width = pct + '%';
+        }
+        var parts = [];
+        if (this.scanning) parts.push('Scanning… ' + this.scanFiles + ' files and ' + this.scanDirs + ' folders found so far');
+        if (this.totals) {
+            parts.push('Confirmed on the server: ' + this.confirmedCount + ' of ' + this.totalFiles + ' files (' + fmt(this.confirmedBytes) + ' of ' + fmt(this.totalBytes) + ')');
+            if (this.totals.present_files) parts.push(this.totals.present_files + ' already on the server (skipped)');
+            if (this.totals.dirs) parts.push(this.totals.dirs_confirmed + ' of ' + this.totals.dirs + ' folders created');
+        }
+        if (this.active) parts.push(this.active + ' sending');
+        var failed = this.failedRun + (this.totals ? this.totals.failed : 0);
+        if (failed) parts.push(failed + ' failed');
+        var refused = this.refusedLocal + (this.totals ? this.totals.refused : 0);
+        if (refused) parts.push(refused + ' refused');
+        var text = parts.join(' · ');
+        if (this.stalled) text += ' — STALL WARNING: no data has moved for ' + Math.round((Date.now() - this.lastProgressAt) / 1000) + 's. The connection or an intermediary may be holding the upload; a file only counts when the server confirms it.';
+        panelStatus.textContent = text;
+        this._renderFolders();
     };
-    Queue.prototype._watch = function () {
+    SessionRun.prototype._renderFolders = function () {
+        if (!panelFolders) return;
+        panelFolders.innerHTML = '';
+        var groups = {};
+        var order = [];
+        var self = this;
+        this.entryOrder.forEach(function (rel) {
+            var entry = self.entries[rel];
+            if (!entry || entry.dir) return;
+            var key = topFolder(rel) || '';
+            if (!groups[key]) { groups[key] = { total: 0, confirmed: 0 }; order.push(key); }
+            if (entry.state !== 'refused') {
+                groups[key].total++;
+                if (entry.state === 'confirmed' || entry.state === 'present') groups[key].confirmed++;
+            }
+        });
+        order.forEach(function (key) {
+            var g = groups[key];
+            var li = document.createElement('li');
+            li.textContent = (key ? "Folder '" + key + "'" : 'Files in this folder') + ': ' + g.confirmed + ' of ' + g.total + ' files confirmed';
+            panelFolders.appendChild(li);
+        });
+    };
+    SessionRun.prototype._watch = function () {
         if (this.finished) return;
         var stalledNow = this.active > 0 && this.lastProgressAt > 0 && (Date.now() - this.lastProgressAt > STALL_MS);
         if (stalledNow !== this.stalled) { this.stalled = stalledNow; this._render(); }
         else if (this.stalled) this._render();
     };
-    Queue.prototype._render = function () {
-        var ui = this.ui; if (!ui.status) return;
-        if (ui.bar) {
-            var pct = this.foundBytes > 0 ? (this.confirmedBytes * 100 / this.foundBytes) : 0;
-            ui.bar.style.width = pct + '%';
-        }
-        var parts = [];
-        if (this.scanning) parts.push('Scanning… ' + this.foundCount + ' files found so far (' + fmt(this.foundBytes) + ')');
-        parts.push('Confirmed on the server: ' + this.confirmedCount + ' of ' + this.foundCount + ' files (' + fmt(this.confirmedBytes) + ' of ' + fmt(this.foundBytes) + ')');
-        if (this.active) parts.push(this.active + ' sending');
-        if (this.failedCount) parts.push(this.failedCount + ' failed');
-        if (this.refusedCount) parts.push(this.refusedCount + ' refused');
-        var text = parts.join(' · ');
-        if (this.stalled) text += ' — STALL WARNING: no data has moved for ' + Math.round((Date.now() - this.lastProgressAt) / 1000) + 's. The connection or an intermediary may be holding the upload; a file only counts when the server confirms it.';
-        ui.status.textContent = text;
+    SessionRun.prototype.openSession = function (manifest) {
+        var self = this;
+        var data = baseData(contextForm);
+        data.append('manifest', JSON.stringify(manifest));
+        return xhrPost(CREATE_URL, data).then(function (res) {
+            if (res.json && res.json.session) self.applySession(res.json.session, true);
+            if (res.json && res.json.error) {
+                self._line('The server could not open the upload session: ' + res.json.error, true);
+                if (!res.json.session) { self._finishNoReload('The upload session could not be opened. See above.'); return false; }
+            } else if (!res.json) {
+                self._line('The server did not answer the manifest' + (res.error ? ': ' + res.error : ' (status ' + res.status + ')') + '.', true);
+                self._finishNoReload('The upload session could not be opened. See above.');
+                return false;
+            }
+            if (res.json.session.resumed) self._line('Resumed the earlier upload session for this tree — files already on the server are skipped.', true);
+            return true;
+        });
     };
-    Queue.prototype._maybeFinish = function () {
-        if (this.finished || this.scanning || this.active > 0 || this.pending.length) return;
-        if (this.foundCount === 0 && this.failedCount === 0) return;
+    SessionRun.prototype.enqueuePending = function () {
+        var self = this;
+        this.pending = [];
+        this.entryOrder.forEach(function (rel) {
+            var entry = self.entries[rel];
+            if (entry && !entry.dir && entry.state === 'pending' && self.localFiles[rel]) {
+                self.pending.push(entry);
+            }
+        });
+        this._pump();
+        this._maybeComplete();
+    };
+    SessionRun.prototype._pump = function () {
+        var self = this;
+        while (!this.finished && this.active < CONCURRENCY && this.pending.length) {
+            (function (entry) {
+                self.active++;
+                var li = self._line(entry.path + ' — sending…');
+                self.inflightLines[entry.path] = li;
+                var data = baseData(contextForm);
+                data.append('rel_path', entry.path);
+                data.append('uploaded_file', self.localFiles[entry.path]);
+                self.lastProgressAt = Date.now();
+                xhrPost(withSid(FILE_URL, self.sessionId), data, function (loaded) {
+                    self.lastProgressAt = Date.now();
+                    var line = self.inflightLines[entry.path];
+                    if (line) line.textContent = entry.path + ' — sending: ' + fmt(loaded) + ' of ' + fmt(entry.size) + ' handed to the network, waiting for the server to confirm';
+                }).then(function (res) {
+                    self.active--;
+                    var line = self.inflightLines[entry.path];
+                    delete self.inflightLines[entry.path];
+                    if (res.json && res.json.entry) {
+                        var updated = res.json.entry;
+                        self.entries[updated.path] = updated;
+                        if (res.json.session) self.applySession(res.json.session, false);
+                        if (updated.state === 'confirmed') {
+                            if (line) { line.textContent = updated.path + ' — done, stored on the server'; }
+                        } else {
+                            self.failedRun++;
+                            if (line) { line.textContent = updated.path + ' — failed: ' + (updated.error || 'the server did not store the file'); line.setAttribute('data-keep', '1'); }
+                        }
+                    } else {
+                        self.failedRun++;
+                        if (line) { line.textContent = entry.path + ' — failed: ' + (res.error || ('server returned ' + res.status)); line.setAttribute('data-keep', '1'); }
+                    }
+                    self._render();
+                    self._pump();
+                    self._maybeComplete();
+                });
+            })(this.pending.shift());
+        }
+    };
+    SessionRun.prototype._maybeComplete = function () {
+        if (this.finished || !this.sessionId || this.active > 0 || this.pending.length) return;
         this.finished = true;
         clearInterval(this.watchdog);
-        var bad = this.failedCount + this.refusedCount;
-        if (this.confirmedCount > 0) {
-            this.ui.status.textContent = 'Finished: ' + this.confirmedCount + ' uploaded and confirmed on the server' + (bad ? ', ' + bad + ' not uploaded' : '') + '. Loading the updated file list…';
-            setTimeout(function () { window.location.href = window.location.href; }, 700);
-        } else {
-            this.ui.status.textContent = 'Finished — nothing was accepted by the server. See the list above and try again.';
-            if (this.ui.button) this.ui.button.disabled = false;
-        }
+        var self = this;
+        var data = baseData(contextForm);
+        xhrPost(withSid(COMPLETE_URL, this.sessionId), data).then(function (res) {
+            if (res.json && res.json.session) self.applySession(res.json.session, true);
+            var report = res.json ? res.json.report : null;
+            if (report && res.json.session.state === 'complete') {
+                panelStatus.textContent = 'Finished and verified: ' + report.files_verified + ' files and ' + report.dirs_expected + ' folders on the server match the manifest.' + (self.totals && self.totals.present_files ? ' ' + self.totals.present_files + ' files were already there and skipped.' : '') + ' Loading the updated file list…';
+                setTimeout(function () { window.location.href = window.location.href; }, 1400);
+            } else if (report) {
+                var bits = [];
+                if (report.missing_count) bits.push(report.missing_count + ' missing');
+                if (report.wrong_size_count) bits.push(report.wrong_size_count + ' with a different size');
+                if (report.dirs_missing_count) bits.push(report.dirs_missing_count + ' folders missing');
+                panelStatus.textContent = 'Finished, but the tree on the server does not fully match the manifest yet (' + bits.join(', ') + '). Re-drop or re-pick the same folder to resume — only the missing files will travel.';
+            } else {
+                panelStatus.textContent = 'Finished uploading, but the completion check could not run' + (res.error ? ': ' + res.error : '') + '. Re-open this page to see the session state.';
+            }
+        });
+    };
+    SessionRun.prototype._finishNoReload = function (message) {
+        this.finished = true;
+        clearInterval(this.watchdog);
+        if (panelStatus) panelStatus.textContent = message;
+    };
+    SessionRun.prototype.abandon = function () {
+        if (!this.sessionId) { this._finishNoReload('Session discarded.'); return; }
+        var self = this;
+        this.finished = true;
+        clearInterval(this.watchdog);
+        xhrPost(withSid(ABANDON_URL, this.sessionId), baseData(contextForm)).then(function () {
+            if (panelStatus) panelStatus.textContent = 'Session discarded. Files already confirmed stay on the server.';
+            var banner = document.getElementById('fm-session-banner');
+            if (banner) banner.style.display = 'none';
+        });
     };
 
-    // ---------- Upload file form: multi-select, per-file queue ----------
-    var filesForm = document.querySelector('form[data-fm-upload="files"]');
+    var currentRun = null;
+    function startRun(manifest, localFiles) {
+        if (currentRun && !currentRun.finished) currentRun._finishNoReload('Superseded by a new upload.');
+        if (panelFiles) panelFiles.innerHTML = '';
+        if (panelFolders) panelFolders.innerHTML = '';
+        var run = new SessionRun();
+        currentRun = run;
+        run.localFiles = localFiles;
+        run.openSession(manifest).then(function (ok) {
+            if (ok) run.enqueuePending();
+        });
+        return run;
+    }
+
+    function buildManifest(pairs) {
+        // pairs: [{file, rel}] — returns {manifest, localFiles} with
+        // oversized files refused locally before anything is sent.
+        var dirs = {};
+        var files = [];
+        var localFiles = {};
+        var refused = [];
+        pairs.forEach(function (pair) {
+            if (pair.file.size > MAX_BYTES) { refused.push(pair.rel); return; }
+            localFiles[pair.rel] = pair.file;
+            files.push({ path: pair.rel, size: pair.file.size });
+            ancestorsOf(pair.rel).forEach(function (d) { dirs[d] = true; });
+        });
+        return {
+            manifest: { dirs: Object.keys(dirs).sort(), files: files },
+            localFiles: localFiles,
+            refused: refused
+        };
+    }
+    function startFromPairs(pairs, extraDirs) {
+        var built = buildManifest(pairs);
+        (extraDirs || []).forEach(function (d) {
+            if (built.manifest.dirs.indexOf(d) === -1) built.manifest.dirs.push(d);
+        });
+        built.manifest.dirs.sort();
+        if (!built.manifest.files.length && !built.manifest.dirs.length && !built.refused.length) return;
+        var run = startRun(built.manifest, built.localFiles);
+        built.refused.forEach(function (rel) { run.refuseLocal(rel); });
+        return run;
+    }
+
+    // ---------- Upload file form: manifest-first, per-file requests ----------
     if (filesForm) {
         filesForm.addEventListener('submit', function (event) {
             var input = filesForm.querySelector('input[name="uploaded_file"]');
@@ -415,18 +596,16 @@
             event.preventDefault();
             var destInput = filesForm.querySelector('input[name="destination_path"]');
             var rawDest = destInput ? destInput.value.trim() : '';
-            var q = new Queue(uiFor(filesForm), filesForm.action, filesForm);
-            files.forEach(function (file) {
-                var dest = '';
-                if (rawDest) dest = files.length === 1 ? rawDest : trimSlash(rawDest) + '/' + file.name;
-                q.add(file, file.name, dest);
+            var pairs = files.map(function (file) {
+                var rel = file.name;
+                if (rawDest) rel = files.length === 1 ? trimSlash(rawDest) : trimSlash(rawDest) + '/' + file.name;
+                return { file: file, rel: rel };
             });
-            q.endScan();
+            startFromPairs(pairs);
         });
     }
 
-    // ---------- Upload folder form: per-file queue, structure preserved ----------
-    var folderForm = document.querySelector('form[data-fm-upload="folder"]');
+    // ---------- Upload folder form: manifest-first, structure preserved ----------
     if (folderForm) {
         folderForm.addEventListener('submit', function (event) {
             var input = folderForm.querySelector('input[name="folder_files"]');
@@ -444,32 +623,19 @@
                 return;
             }
             event.preventDefault();
-            var currentPath = currentPathOf(folderForm);
-            var q = new Queue(uiFor(folderForm), filesForm ? filesForm.action : folderForm.action, folderForm);
-            files.forEach(function (file) {
-                var rel = file.webkitRelativePath || file.name;
-                q.add(file, rel, joinDest(currentPath, rel));
+            var pairs = files.map(function (file) {
+                return { file: file, rel: file.webkitRelativePath || file.name };
             });
-            q.endScan();
+            startFromPairs(pairs);
         });
     }
 
-    // ---------- Drag and drop: files AND folders, streamed into the queue ----------
+    // ---------- Drag and drop: files AND folders, manifest-first ----------
     var dz = document.getElementById('fm-dropzone');
-    var dropUI = document.getElementById('fm-drop-ui');
-    if (dz && dropUI && filesForm) {
-        function dropUIAdapter() {
-            return {
-                box: dropUI,
-                bar: dropUI.querySelector('[data-drop-bar]'),
-                status: dropUI.querySelector('[data-drop-status]'),
-                list: dropUI.querySelector('[data-drop-files]'),
-                button: null
-            };
-        }
+    if (dz && panel && contextForm) {
         function unsupportedNote() {
-            dropUI.classList.remove('hidden');
-            dropUI.querySelector('[data-drop-status]').textContent = 'Drag-and-drop upload is not supported in this browser — please use the upload forms.';
+            panel.classList.remove('hidden');
+            panelStatus.textContent = 'Drag-and-drop upload is not supported in this browser — please use the upload forms.';
         }
         ['dragenter', 'dragover'].forEach(function (evt) {
             dz.addEventListener(evt, function (e) {
@@ -489,7 +655,6 @@
             var dt = e.dataTransfer;
             if (!dt) return;
             if (!supported()) { unsupportedNote(); return; }
-            var currentPath = currentPathOf(filesForm);
             var entries = [];
             if (dt.items) {
                 Array.prototype.forEach.call(dt.items, function (item) {
@@ -501,15 +666,39 @@
             }
             if (!entries.length) {
                 if (dt.files && dt.files.length) {
-                    var qf = new Queue(dropUIAdapter(), filesForm.action, filesForm);
-                    Array.prototype.forEach.call(dt.files, function (f) { qf.add(f, f.name, joinDest(currentPath, f.name)); });
-                    qf.endScan();
+                    var pairs = Array.prototype.map.call(dt.files, function (f) { return { file: f, rel: f.name }; });
+                    startFromPairs(pairs);
                 }
                 return;
             }
-            var q = new Queue(dropUIAdapter(), filesForm.action, filesForm);
+            // Traverse first (metadata only — fast), collecting every
+            // folder (empty ones included) and every file; the manifest
+            // is opened only once the whole tree is known.
+            var run = new SessionRun();
+            currentRun = run;
+            run.scanning = true;
+            if (panelFiles) panelFiles.innerHTML = '';
+            if (panelFolders) panelFolders.innerHTML = '';
+            var pairs = [];
+            var dirSet = {};
             var inFlight = 0;
-            function maybeEnd() { if (inFlight === 0) q.endScan(); }
+            var scanDone = false;
+            function noteDir(rel) { if (!dirSet[rel]) { dirSet[rel] = true; run.scanDirs++; run._render(); } }
+            function maybeEnd() {
+                if (scanDone || inFlight !== 0) return;
+                scanDone = true;
+                run.scanning = false;
+                var built = buildManifest(pairs);
+                Object.keys(dirSet).forEach(function (d) {
+                    if (built.manifest.dirs.indexOf(d) === -1) built.manifest.dirs.push(d);
+                });
+                built.manifest.dirs.sort();
+                run.localFiles = built.localFiles;
+                built.refused.forEach(function (rel) { run.refuseLocal(rel); });
+                run.openSession(built.manifest).then(function (ok) {
+                    if (ok) run.enqueuePending();
+                });
+            }
             function errText(err) { return (err && err.message) ? err.message : 'the browser could not read this item'; }
             function traverse(entry, base) {
                 inFlight++;
@@ -517,24 +706,27 @@
                     if (entry.isFile) {
                         entry.file(function (file) {
                             inFlight--;
-                            var rel = base + entry.name;
-                            q.add(file, rel, joinDest(currentPath, rel));
+                            pairs.push({ file: file, rel: base + entry.name });
+                            run.scanFiles++;
+                            run._render();
                             maybeEnd();
                         }, function (err) {
                             inFlight--;
-                            q.noteScanError(base + entry.name, errText(err));
+                            run.noteScanError(base + entry.name, errText(err));
                             maybeEnd();
                         });
                     } else if (entry.isDirectory) {
+                        var dirRel = base + entry.name;
+                        noteDir(dirRel);
                         var reader = entry.createReader();
                         (function pump() {
                             reader.readEntries(function (batch) {
                                 if (!batch.length) { inFlight--; maybeEnd(); return; }
-                                Array.prototype.forEach.call(batch, function (child) { traverse(child, base + entry.name + '/'); });
+                                Array.prototype.forEach.call(batch, function (child) { traverse(child, dirRel + '/'); });
                                 pump();
                             }, function (err) {
                                 inFlight--;
-                                q.noteScanError(base + entry.name + '/', errText(err));
+                                run.noteScanError(dirRel + '/', errText(err));
                                 maybeEnd();
                             });
                         })();
@@ -543,12 +735,66 @@
                     }
                 } catch (err) {
                     inFlight--;
-                    q.noteScanError(base + entry.name, errText(err));
+                    run.noteScanError(base + entry.name, errText(err));
                     maybeEnd();
                 }
             }
             entries.forEach(function (entry) { traverse(entry, ''); });
         });
+    }
+
+    // ---------- Session panel buttons + resume banner ----------
+    function wireAbandon(scope) {
+        if (!scope) return;
+        Array.prototype.forEach.call(scope.querySelectorAll('[data-session-abandon]'), function (button) {
+            button.addEventListener('click', function () {
+                if (currentRun && !currentRun.finished) { currentRun.abandon(); return; }
+                var sid = button.getAttribute('data-session-id');
+                if (sid) {
+                    var run = new SessionRun();
+                    currentRun = run;
+                    run.sessionId = parseInt(sid, 10);
+                    run.abandon();
+                }
+            });
+        });
+    }
+    wireAbandon(panel);
+    var banner = document.getElementById('fm-session-banner');
+    if (banner) {
+        wireAbandon(banner);
+        var resumeButton = banner.querySelector('[data-session-resume]');
+        if (resumeButton) {
+            resumeButton.addEventListener('click', function () {
+                var sid = resumeButton.getAttribute('data-session-resume');
+                if (!sid) return;
+                if (currentRun && !currentRun.finished) currentRun._finishNoReload('Superseded.');
+                var run = new SessionRun();
+                currentRun = run;
+                xhrGet(withSid(STATE_URL, sid)).then(function (res) {
+                    if (res.json && res.json.session) {
+                        run.applySession(res.json.session, true);
+                        run._finishNoReload('Session state loaded from the server: ' + run.confirmedCount + ' of ' + run.totalFiles + ' files confirmed. Re-drop or re-pick the same folder to resume — files already on the server will be skipped.');
+                        var abandonBtn = panel.querySelector('[data-session-abandon]');
+                        if (abandonBtn) {
+                            abandonBtn.classList.remove('hidden');
+                            abandonBtn.setAttribute('data-session-id', sid);
+                        }
+                    } else {
+                        run._finishNoReload('That upload session could not be loaded.');
+                    }
+                });
+            });
+        }
+    }
+    if (panel) {
+        var panelAbandon = panel.querySelector('[data-session-abandon]');
+        if (panelAbandon) {
+            // Reveal the discard button whenever a run is live.
+            setInterval(function () {
+                if (currentRun && currentRun.sessionId && !currentRun.finished) panelAbandon.classList.remove('hidden');
+            }, 1500);
+        }
     }
 })();
 </script>

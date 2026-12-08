@@ -1,0 +1,32 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Website Access · PlazaPanel{% endblock %}
+{% block eyebrow %}Staff Tools{% endblock %}
+{% block page_title %}Website Access{% endblock %}
+{% block page_subtitle %}Assign client users to managed websites safely.{% endblock %}
+{% block header_actions %}
+<a class="pp-btn-primary" href="{% url 'clientportal:access_create' %}">+ Assign Access</a>
+<a class="pp-btn-secondary" href="{% url 'clientportal:client_create' %}">+ Create Client</a>
+<a class="pp-btn-secondary" href="{% url 'clientportal:client_list' %}">Clients</a>
+{% endblock %}
+
+{% block content %}
+<div class="panel-card overflow-hidden">
+    <table>
+        <thead><tr><th>User</th><th>Website</th><th>Role</th><th>Support</th><th>Active</th><th>Action</th></tr></thead>
+        <tbody>
+        {% for access in accesses %}
+            <tr>
+                <td><p class="font-black text-white">{{ access.user }}</p><p class="text-xs text-slate-500">{{ access.user.email }}</p></td>
+                <td>{{ access.website.domain }}</td>
+                <td>{{ access.get_role_display }}</td>
+                <td>{% if access.can_create_support_requests %}<span class="status-badge status-success">Allowed</span>{% else %}<span class="status-badge status-warning">Disabled</span>{% endif %}</td>
+                <td>{% if access.is_active %}<span class="status-badge status-success">Active</span>{% else %}<span class="status-badge status-cancelled">Inactive</span>{% endif %}</td>
+                <td><a class="pp-btn-secondary" href="{% url 'clientportal:access_edit' access.pk %}">Edit</a></td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="6" class="text-center text-slate-400 py-8">No website access assignments yet.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

@@ -1,0 +1,21 @@
+# PlazaPanel sudoers draft — DO NOT INSTALL BLINDLY
+#
+# This file is a starting point for a future dedicated-service-user model.
+# Review and test in a clean container before copying into /etc/sudoers.d/.
+#
+# Example future user:
+#   plazapanel
+#
+# Example philosophy:
+# - Allow only exact provisioning command wrappers.
+# - Do not allow unrestricted shell access.
+# - Avoid NOPASSWD for broad commands like /bin/bash, /usr/bin/python, /usr/bin/systemctl *.
+#
+# Draft examples only:
+# Cmnd_Alias PLAZAPANEL_NGINX = /usr/sbin/nginx -t, /bin/systemctl reload nginx, /bin/systemctl restart nginx
+# Cmnd_Alias PLAZAPANEL_PHP = /bin/systemctl reload php8.3-fpm, /bin/systemctl restart php8.3-fpm
+# Cmnd_Alias PLAZAPANEL_SSL = /usr/bin/certbot *
+# Cmnd_Alias PLAZAPANEL_DB = /usr/bin/mysql *, /usr/bin/mysqldump *
+# Cmnd_Alias PLAZAPANEL_FILES = /usr/bin/install *, /bin/mkdir *, /bin/chown *, /bin/chmod *
+#
+# plazapanel ALL=(root) NOPASSWD: PLAZAPANEL_NGINX, PLAZAPANEL_PHP, PLAZAPANEL_SSL, PLAZAPANEL_DB, PLAZAPANEL_FILES

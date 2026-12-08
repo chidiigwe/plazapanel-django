@@ -1,0 +1,73 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Profile | PlazaPanel{% endblock %}
+{% block page_title %}Profile{% endblock %}
+{% block content %}
+<div class="grid gap-6 xl:grid-cols-[1fr_380px]">
+    <div class="rounded-3xl border border-white/10 bg-slate-900/70 p-6">
+        <div class="mb-6">
+            <p class="text-xs uppercase tracking-[0.28em] text-teal-300 font-black mb-2">Account</p>
+            <h2 class="text-2xl font-black tracking-tight">Update profile</h2>
+            <p class="text-slate-400 mt-2">Keep the panel owner details accurate. These details will later support server alerts and audit logs.</p>
+        </div>
+
+        <form method="post" class="space-y-5" novalidate>
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+                <div class="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <div class="grid gap-5 md:grid-cols-2">
+                <div class="md:col-span-2">
+                    <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
+                    {{ form.username }}
+                    {% if form.username.help_text %}<p class="helptext">{{ form.username.help_text }}</p>{% endif %}
+                    {% for error in form.username.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+                </div>
+                <div>
+                    <label for="{{ form.first_name.id_for_label }}">{{ form.first_name.label }}</label>
+                    {{ form.first_name }}
+                    {% for error in form.first_name.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+                </div>
+                <div>
+                    <label for="{{ form.last_name.id_for_label }}">{{ form.last_name.label }}</label>
+                    {{ form.last_name }}
+                    {% for error in form.last_name.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+                </div>
+                <div class="md:col-span-2">
+                    <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+                    {{ form.email }}
+                    {% if form.email.help_text %}<p class="helptext">{{ form.email.help_text }}</p>{% endif %}
+                    {% for error in form.email.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3 pt-2">
+                <button class="rounded-2xl bg-teal-500 px-5 py-3 font-black text-slate-950 hover:bg-teal-400 transition" type="submit">Save profile</button>
+                <a class="rounded-2xl border border-white/10 px-5 py-3 font-bold text-slate-200 hover:bg-white/5 transition" href="{% url 'accounts:password_change' %}">Change password</a>
+            </div>
+        </form>
+    </div>
+
+    <aside class="rounded-3xl border border-white/10 bg-slate-900/50 p-6 h-fit">
+        <h3 class="font-black text-lg mb-4">Current account</h3>
+        <dl class="space-y-4 text-sm">
+            <div>
+                <dt class="text-slate-500">Username</dt>
+                <dd class="font-semibold text-slate-100">{{ request.user.username }}</dd>
+            </div>
+            <div>
+                <dt class="text-slate-500">Full name</dt>
+                <dd class="font-semibold text-slate-100">{{ request.user.get_full_name|default:'Not set' }}</dd>
+            </div>
+            <div>
+                <dt class="text-slate-500">Email</dt>
+                <dd class="font-semibold text-slate-100 break-all">{{ request.user.email|default:'Not set' }}</dd>
+            </div>
+            <div>
+                <dt class="text-slate-500">Last login</dt>
+                <dd class="font-semibold text-slate-100">{{ request.user.last_login|date:'M j, Y, g:i A'|default:'Not available' }}</dd>
+            </div>
+        </dl>
+    </aside>
+</div>
+{% endblock %}

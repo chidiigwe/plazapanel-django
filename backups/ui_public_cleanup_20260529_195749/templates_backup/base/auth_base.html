@@ -1,0 +1,68 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Login | PlazaPanel{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        plaza: {
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            900: '#134e4a'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="{% static 'css/plazapanel.css' %}">
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100">
+    <div class="min-h-screen grid lg:grid-cols-2">
+        <section class="hidden lg:flex relative overflow-hidden border-r border-white/10 bg-slate-900 p-10">
+            <div class="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(20,184,166,.28),transparent_35%),radial-gradient(circle_at_80%_70%,rgba(14,165,233,.18),transparent_35%)]"></div>
+            <div class="relative z-10 flex flex-col justify-between w-full">
+                <div class="flex items-center gap-3">
+                    <div class="h-12 w-12 rounded-2xl bg-teal-400 flex items-center justify-center font-black text-slate-950 text-2xl">P</div>
+                    <div>
+                        <p class="text-2xl font-black tracking-tight">PlazaPanel</p>
+                        <p class="text-sm text-slate-400">Django-powered VPS control panel</p>
+                    </div>
+                </div>
+                <div class="max-w-xl">
+                    <p class="text-sm uppercase tracking-[0.35em] text-teal-300 font-black mb-4">Secure Access Layer</p>
+                    <h1 class="text-5xl font-black tracking-tight leading-tight">Manage your server from a clean, focused dashboard.</h1>
+                    <p class="mt-5 text-slate-300 text-lg leading-8">Phase 2 adds protected login, profile management, password changes, secure logout, and account-level polish before server automation begins.</p>
+                </div>
+                <p class="text-xs text-slate-500">PlazaPanel MVP · Phase 2</p>
+            </div>
+        </section>
+
+        <main class="flex items-center justify-center p-6">
+            <div class="w-full max-w-md">
+                <div class="mb-8 text-center lg:hidden">
+                    <div class="mx-auto mb-4 h-14 w-14 rounded-2xl bg-teal-500 flex items-center justify-center font-black text-slate-950 text-2xl">P</div>
+                    <h1 class="text-3xl font-black">PlazaPanel</h1>
+                    <p class="text-slate-400 mt-2">Secure Django-powered server control panel</p>
+                </div>
+
+                {% if messages %}
+                    <div class="mb-5 space-y-3">
+                        {% for message in messages %}
+                            <div class="message-card {{ message.tags|default:'info' }}">{{ message }}</div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+</body>
+</html>

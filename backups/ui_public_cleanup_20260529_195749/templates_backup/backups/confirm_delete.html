@@ -1,0 +1,16 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Delete Backup #{{ backup.pk }} | PlazaPanel{% endblock %}
+{% block page_title %}Delete Backup Record{% endblock %}
+{% block page_subtitle %}This removes the PlazaPanel backup record only. It does not delete backup archive files from disk.{% endblock %}
+{% block content %}
+<div class="max-w-2xl panel-card p-6 border-rose-300/20">
+    <p class="text-xs uppercase tracking-[0.25em] text-rose-200 font-bold">Confirm deletion</p>
+    <h2 class="text-2xl font-black mt-2">Backup #{{ backup.pk }}</h2>
+    <p class="mt-3 text-slate-400 leading-7">This will delete the PlazaPanel record and write a task-log entry. Existing backup archive files on disk will not be removed.</p>
+    <form method="post" class="mt-6 flex flex-wrap gap-3">
+        {% csrf_token %}
+        <button class="rounded-2xl bg-rose-500 px-5 py-3 text-sm font-black text-white hover:bg-rose-400 transition" type="submit">Delete Backup Record</button>
+        <a class="rounded-2xl border border-white/10 px-5 py-3 text-sm font-bold text-slate-300 hover:bg-white/10" href="{{ backup.get_absolute_url }}">Cancel</a>
+    </form>
+</div>
+{% endblock %}

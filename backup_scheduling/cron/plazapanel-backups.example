@@ -1,0 +1,3 @@
+# Example only. Do not install directly on production until tested.
+# Runs a future scheduled-backup command daily at 2:30 AM.
+# 30 2 * * * root cd /opt/plazapanel/plazapanel_phase1 && /opt/plazapanel/plazapanel_phase1/env/bin/python manage.py phase47_backup_scheduling_audit --strict >> /opt/plazapanel/logs/backup-schedule.log 2>&1

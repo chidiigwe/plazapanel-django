@@ -1,0 +1,171 @@
+{% extends "base/dashboard_base.html" %}
+
+{% block content %}
+<div class="space-y-6">
+
+  <div class="panel-card p-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div>
+        <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Phase 38.1 · Server File Manager</p>
+        <h1 class="text-3xl font-black text-white mt-2">Server File Manager</h1>
+        <a class="btn-secondary mt-3 inline-block" href="{% url 'serverfiles:backups' %}">View automatic backups</a>
+        <p class="text-slate-300 mt-2">
+          Super-admin filesystem browser for local VPS paths. Use with care: changes here affect the server directly.
+        </p>
+      </div>
+      <a href="{% url 'dashboard:home' %}" class="btn-secondary">Dashboard</a>
+    </div>
+  </div>
+
+  <div class="panel-card p-5 border border-red-500/30 bg-red-950/20">
+    <p class="text-red-200 font-bold">Super-admin danger zone</p>
+    <p class="text-slate-300 text-sm mt-1">
+      PlazaPanel creates backups before browser edits and destructive actions where supported, but files under
+      <code>/etc</code>, <code>/root</code>, <code>/var</code>, and service directories can break the VPS if edited incorrectly.
+    </p>
+  </div>
+
+  <div class="panel-card p-5">
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div>
+        <p class="text-xs uppercase tracking-[0.2em] text-slate-400 font-bold">Current path</p>
+        <p class="font-mono text-cyan-200 break-all text-sm mt-1">{{ current_path }}</p>
+      </div>
+      {% if parent_path %}
+        <a class="btn-secondary" href="{% url 'serverfiles:browser' %}?path={{ parent_path|urlencode }}">↑ Parent directory</a>
+      {% endif %}
+    </div>
+
+    <div class="mt-5">
+      <p class="text-xs uppercase tracking-[0.2em] text-slate-400 font-bold mb-2">Allowed roots</p>
+      <div class="flex flex-wrap gap-2">
+        {% for root in allowed_roots %}
+          <a class="px-3 py-2 rounded-xl bg-slate-900/70 border border-slate-700 text-cyan-200 text-sm font-mono"
+             href="{% url 'serverfiles:browser' %}?path={{ root|urlencode }}">{{ root }}</a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  {% if error %}
+    <div class="panel-card p-5 border border-red-500/40 bg-red-950/30">
+      <p class="text-red-200 font-bold">Error</p>
+      <p class="text-red-100 mt-1">{{ error }}</p>
+    </div>
+  {% endif %}
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="panel-card p-5">
+      <h2 class="text-xl font-black text-white mb-4">Create item</h2>
+      <form method="post" class="space-y-4">
+        {% csrf_token %}
+        <input type="hidden" name="current_path" value="{{ current_path }}">
+        <div>
+          <label class="form-label">Name</label>
+          <input class="form-input" type="text" name="name">
+        </div>
+        <div>
+          <label class="form-label">Kind</label>
+          <select class="form-input" name="kind">
+            <option value="file">File</option>
+            <option value="folder">Folder</option>
+          </select>
+        </div>
+        <button class="btn-primary" type="submit" name="action" value="create">Create</button>
+      </form>
+    </div>
+
+    <div class="panel-card p-5">
+      <h2 class="text-xl font-black text-white mb-4">Upload file</h2>
+      <form method="post" enctype="multipart/form-data" class="space-y-4">
+        {% csrf_token %}
+        <input type="hidden" name="current_path" value="{{ current_path }}">
+        <div>
+          <label class="form-label">File</label>
+          <input class="form-input" type="file" name="file">
+        </div>
+        <div>
+          <label class="form-label">Destination name</label>
+          <input class="form-input" type="text" name="destination_name" placeholder="Leave blank to keep original filename">
+        </div>
+        <button class="btn-primary" type="submit" name="action" value="upload">Upload</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="panel-card p-5">
+    <div class="flex flex-col gap-2 lg:flex-row lg:items-end lg:justify-between mb-5">
+      <div>
+        <h2 class="text-xl font-black text-white">Files</h2>
+        <p class="text-slate-400 text-sm mt-1">
+          Text and config files can be opened in the editor. Sensitive paths and binary files are protected.
+        </p>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-left text-slate-400 border-b border-slate-700">
+            <th class="py-3 pr-4">Name</th>
+            <th class="py-3 pr-4">Type</th>
+            <th class="py-3 pr-4">Size</th>
+            <th class="py-3 pr-4">Owner</th>
+            <th class="py-3 pr-4">Perms</th>
+            <th class="py-3 pr-4">Modified</th>
+            <th class="py-3 pr-4">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+            <tr class="border-b border-slate-800 text-slate-200">
+              <td class="py-3 pr-4 font-mono">
+                {% if item.is_dir %}
+                  <a class="text-cyan-300 hover:text-cyan-100 font-bold"
+                     href="{% url 'serverfiles:browser' %}?path={{ item.path|urlencode }}">{{ item.name }}/</a>
+                {% else %}
+                  {{ item.name }}
+                {% endif %}
+              </td>
+              <td class="py-3 pr-4">{{ item.mime_type }}</td>
+              <td class="py-3 pr-4">
+                {% if item.is_dir %}—{% else %}{{ item.size }} B{% endif %}
+              </td>
+              <td class="py-3 pr-4 font-mono">{{ item.owner }}:{{ item.group }}</td>
+              <td class="py-3 pr-4 font-mono">{{ item.mode }}</td>
+              <td class="py-3 pr-4">{{ item.modified_at }}</td>
+              <td class="py-3 pr-4">
+                <div class="flex flex-wrap gap-2">
+                  {% if item.is_dir %}
+                    <a class="btn-secondary" href="{% url 'serverfiles:browser' %}?path={{ item.path|urlencode }}">Open</a>
+                  {% else %}
+                    {% if item.editable %}
+                      <a class="btn-secondary" href="{% url 'serverfiles:edit' %}?path={{ item.path|urlencode }}">Edit</a>
+                    {% endif %}
+                    <a class="btn-secondary" href="{% url 'serverfiles:download' %}?path={{ item.path|urlencode }}">Download</a>
+                  {% endif %}
+                    <a class="btn-secondary text-red-200" href="{% url 'serverfiles:delete' %}?path={{ item.path|urlencode }}">Delete</a>
+                </div>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="7" class="py-8 text-slate-400">
+                No files found or this directory cannot be read.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel-card p-5">
+    <h2 class="text-xl font-black text-white">Automatic backups</h2>
+    <p class="text-slate-400 text-sm mt-2">
+      PlazaPanel keeps the backup-before-change rule. Backups are stored before edits, overwrites, and deletes where supported.
+    </p>
+  </div>
+
+</div>
+{% endblock %}

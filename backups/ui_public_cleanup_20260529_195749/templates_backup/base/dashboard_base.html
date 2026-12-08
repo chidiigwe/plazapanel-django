@@ -1,0 +1,172 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>{% block title %}PlazaPanel{% endblock %}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{% static 'css/plazapanel.css' %}">
+    <link rel="stylesheet" href="{% static 'css/phase37_1_file_editor.css' %}">
+
+    <style>
+        * { box-sizing: border-box; }
+        html { scroll-behavior: smooth; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background:
+                radial-gradient(circle at 12% -10%, rgba(34,211,238,.16), transparent 30rem),
+                radial-gradient(circle at 90% 0%, rgba(99,102,241,.16), transparent 28rem),
+                linear-gradient(180deg, #020617 0%, #071024 46%, #020617 100%);
+            color: #e2e8f0;
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+        a { color: inherit; text-decoration: none; }
+        .pp-shell { min-height: 100vh; display: flex; }
+        .pp-sidebar {
+            width: 292px; min-width: 292px; min-height: 100vh; position: fixed;
+            left: 0; top: 0; bottom: 0; overflow-y: auto;
+            background: linear-gradient(180deg, rgba(2,6,23,.98), rgba(8,13,29,.98));
+            border-right: 1px solid rgba(148,163,184,.13);
+            padding: 22px 16px; z-index: 50;
+            box-shadow: 16px 0 40px rgba(0,0,0,.22);
+        }
+        .pp-main { margin-left: 292px; width: calc(100% - 292px); min-height: 100vh; }
+        .pp-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; padding: 0 6px; }
+        .pp-brand-mark {
+            width: 48px; height: 48px; border-radius: 18px;
+            background: linear-gradient(135deg, #67e8f9, #60a5fa 58%, #818cf8);
+            color: #020617; display: flex; align-items: center; justify-content: center;
+            font-weight: 950; font-size: 22px; box-shadow: 0 14px 38px rgba(34,211,238,.22);
+        }
+        .pp-brand-title { font-size: 21px; line-height: 1; font-weight: 950; color: white; letter-spacing: -.04em; }
+        .pp-version { margin-top: 5px; font-size: 12px; color: #67e8f9; font-weight: 900; }
+        .pp-user-card {
+            border: 1px solid rgba(148,163,184,.14); background: rgba(15,23,42,.74);
+            border-radius: 20px; padding: 14px; margin-bottom: 18px;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
+        }
+        .pp-user-label { font-size: 10px; color: #64748b; text-transform: uppercase; letter-spacing: .16em; font-weight: 950; }
+        .pp-user-name { margin-top: 6px; font-size: 15px; color: white; font-weight: 900; }
+        .pp-user-email { margin-top: 4px; font-size: 12px; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pp-nav { display: flex !important; flex-direction: column !important; gap: 5px !important; width: 100%; }
+        .pp-nav-link, .pp-nav-button {
+            display: flex !important; flex-direction: row !important; align-items: center !important;
+            justify-content: flex-start !important; gap: 12px !important; width: 100% !important;
+            min-height: 42px; padding: 10px 12px !important; border-radius: 15px !important;
+            border: 1px solid transparent !important; background: transparent !important; color: #cbd5e1 !important;
+            font-size: 14px !important; line-height: 1.2 !important; font-weight: 850 !important;
+            text-align: left !important; cursor: pointer; font-family: inherit !important;
+            transition: all 160ms ease;
+        }
+        .pp-nav-link:hover, .pp-nav-button:hover {
+            background: rgba(34,211,238,.09) !important; border-color: rgba(34,211,238,.13) !important;
+            color: white !important; transform: translateX(2px);
+        }
+        .pp-nav-icon {
+            width: 25px !important; min-width: 25px !important; height: 25px !important;
+            text-align: center !important; display: inline-flex !important; align-items: center; justify-content: center;
+            font-size: 14px !important; border-radius: 10px; background: rgba(148,163,184,.08); color: #93c5fd;
+        }
+        .pp-nav-text { display: inline-block !important; white-space: nowrap !important; }
+        .pp-divider { height: 1px; background: rgba(148,163,184,.13); margin: 12px 0; }
+        .pp-build-card {
+            margin-top: 18px; border: 1px solid rgba(34,211,238,.16);
+            background: linear-gradient(180deg, rgba(34,211,238,.08), rgba(59,130,246,.05));
+            border-radius: 20px; padding: 14px;
+        }
+        .pp-build-phase { font-size: 10px; color: #67e8f9; text-transform: uppercase; letter-spacing: .16em; font-weight: 950; }
+        .pp-build-stage { margin-top: 6px; font-size: 13px; color: #e2e8f0; font-weight: 850; line-height: 1.35; }
+        .pp-topbar {
+            position: sticky; top: 0; z-index: 30; background: rgba(2,6,23,.82);
+            backdrop-filter: blur(18px); border-bottom: 1px solid rgba(148,163,184,.12);
+            padding: 22px 30px;
+        }
+        .pp-topbar-inner { display: flex; align-items: flex-start; justify-content: space-between; gap: 22px; }
+        .pp-eyebrow { font-size: 11px; color: #67e8f9; font-weight: 950; letter-spacing: .16em; text-transform: uppercase; }
+        .pp-page-title { margin: 6px 0 0; font-size: 31px; line-height: 1.05; font-weight: 950; color: white; letter-spacing: -.045em; }
+        .pp-page-subtitle { margin: 8px 0 0; max-width: 760px; font-size: 14px; line-height: 1.6; color: #94a3b8; }
+        .pp-badges { display: flex !important; flex-wrap: wrap !important; gap: 10px !important; justify-content: flex-end !important; align-items: center !important; }
+        .pp-badge {
+            display: inline-flex !important; align-items: center !important; gap: 7px !important;
+            border: 1px solid rgba(34,211,238,.16); border-radius: 999px; padding: 9px 13px;
+            color: #dbeafe; font-size: 12px; font-weight: 900; background: rgba(15,23,42,.76);
+            white-space: nowrap; box-shadow: inset 0 1px 0 rgba(255,255,255,.035);
+        }
+        .pp-messages { padding: 22px 30px 0; }
+        .pp-message { border: 1px solid rgba(34,211,238,.16); background: rgba(15,23,42,.8); color: #e2e8f0; border-radius: 18px; padding: 14px 16px; margin-bottom: 10px; }
+        .pp-content { padding: 26px 30px 44px; }
+        input, select, textarea { background-color: #020617 !important; color: #e2e8f0 !important; border: 1px solid rgba(148,163,184,.28) !important; }
+        select option { background: #020617 !important; color: #e2e8f0 !important; }
+        table, thead, tbody, tr, th, td { background-color: transparent !important; color: #e2e8f0 !important; }
+        th { color: #94a3b8 !important; }
+        @media (max-width: 1024px) {
+            .pp-shell { display: block; }
+            .pp-sidebar { position: relative; width: 100%; min-width: 0; min-height: auto; border-right: 0; border-bottom: 1px solid rgba(148,163,184,.18); }
+            .pp-main { margin-left: 0; width: 100%; }
+            .pp-topbar-inner { flex-direction: column; }
+            .pp-badges { justify-content: flex-start !important; }
+        }
+    </style>
+</head>
+<body>
+<div class="pp-shell">
+    <aside class="pp-sidebar">
+        <div class="pp-brand">
+            <div class="pp-brand-mark">P</div>
+            <div>
+                <div class="pp-brand-title">PlazaPanel</div>
+                <div class="pp-version">{{ PLAZAPANEL_VERSION|default:"0.1.0" }}</div>
+            </div>
+        </div>
+        <div class="pp-user-card">
+            <div class="pp-user-label">Signed in</div>
+            <div class="pp-user-name">{{ request.user.username }}</div>
+            <div class="pp-user-email">{{ request.user.email }}</div>
+        </div>
+        <nav class="pp-nav">
+            <a class="pp-nav-link" href="{% url 'dashboard:home' %}"><span class="pp-nav-icon">▦</span><span class="pp-nav-text">Dashboard</span></a>
+            <a class="pp-nav-link" href="{% url 'server:overview' %}"><span class="pp-nav-icon">◉</span><span class="pp-nav-text">Server</span></a>
+            <a class="pp-nav-link" href="{% url 'server:readiness' %}"><span class="pp-nav-icon">◈</span><span class="pp-nav-text">Readiness</span></a>
+            <a class="pp-nav-link" href="{% url 'server:php_versions' %}"><span class="pp-nav-icon">◍</span><span class="pp-nav-text">PHP Versions</span></a>
+            <a class="pp-nav-link" href="{% url 'server:service_status' %}"><span class="pp-nav-icon">◎</span><span class="pp-nav-text">Panel Service</span></a>
+            <a class="pp-nav-link" href="{% url 'websites:index' %}"><span class="pp-nav-icon">◇</span><span class="pp-nav-text">Websites</span></a>
+            <a class="pp-nav-link" href="{% url 'databases:index' %}"><span class="pp-nav-icon">▣</span><span class="pp-nav-text">Databases</span></a>
+            <a class="pp-nav-link" href="{% url 'sslmanager:index' %}"><span class="pp-nav-icon">◆</span><span class="pp-nav-text">SSL Manager</span></a>
+            <a class="pp-nav-link" href="{% url 'backups:index' %}"><span class="pp-nav-icon">◌</span><span class="pp-nav-text">Backups</span></a>
+            <a class="pp-nav-link" href="{% url 'tasklog:index' %}"><span class="pp-nav-icon">☰</span><span class="pp-nav-text">Task Logs</span></a>
+            <div class="pp-divider"></div>
+            <a class="pp-nav-link" href="{% url 'accounts:profile' %}"><span class="pp-nav-icon">●</span><span class="pp-nav-text">Profile</span></a>
+            <a class="pp-nav-link" href="{% url 'accounts:password_change' %}"><span class="pp-nav-icon">●</span><span class="pp-nav-text">Change Password</span></a>
+            <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="pp-nav-button" type="submit"><span class="pp-nav-icon">↳</span><span class="pp-nav-text">Logout</span></button></form>
+        </nav>
+        <div class="pp-build-card"><div class="pp-build-phase">{{ PLAZAPANEL_PHASE|default:"Phase" }}</div><div class="pp-build-stage">{{ PLAZAPANEL_STAGE|default:"Managed Hosting" }}</div></div>
+    </aside>
+    <main class="pp-main">
+        <header class="pp-topbar">
+            <div class="pp-topbar-inner">
+                <div>
+                    <div class="pp-eyebrow">{% block eyebrow %}Control Panel{% endblock %}</div>
+                    <h1 class="pp-page-title">{% block page_title %}Dashboard{% endblock %}</h1>
+                    <p class="pp-page-subtitle">{% block page_subtitle %}Managed hosting operations for Website Plaza.{% endblock %}</p>
+                </div>
+                <div class="flex flex-col items-start gap-3 lg:items-end">
+                    {% block header_actions %}{% endblock %}
+                    <div class="pp-badges">
+                        <span class="pp-badge"><span>Web</span><strong>{% if PLAZAPANEL_PROVISIONING_ENABLED %}On{% else %}Off{% endif %}</strong></span>
+                        <span class="pp-badge"><span>DB</span><strong>{% if PLAZAPANEL_DB_PROVISIONING_ENABLED %}On{% else %}Off{% endif %}</strong></span>
+                        <span class="pp-badge"><span>SSL</span><strong>{% if PLAZAPANEL_SSL_PROVISIONING_ENABLED %}On{% else %}Off{% endif %}</strong></span>
+                        <span class="pp-badge"><span>Backup</span><strong>{% if PLAZAPANEL_BACKUP_PROVISIONING_ENABLED %}On{% else %}Off{% endif %}</strong></span>
+                    </div>
+                </div>
+            </div>
+        </header>
+        {% if messages %}<section class="pp-messages">{% for message in messages %}<div class="pp-message">{{ message }}</div>{% endfor %}</section>{% endif %}
+        <section class="pp-content">{% block content %}{% endblock %}</section>
+    </main>
+</div>
+<script src="{% static 'js/plazapanel_file_editor.js' %}"></script>
+</body>
+</html>

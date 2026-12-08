@@ -1,0 +1,81 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}DNS Helper · {{ website.domain }} | PlazaPanel{% endblock %}
+{% block page_title %}DNS Helper{% endblock %}
+{% block page_subtitle %}Managed-hosting domain guidance for {{ website.domain }}.{% endblock %}
+{% block header_actions %}
+<a href="{{ website.get_absolute_url }}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Back to Website</a>
+{% endblock %}
+{% block content %}
+<div class="grid xl:grid-cols-3 gap-6">
+  <div class="xl:col-span-2 space-y-6">
+    <div class="panel-card p-6">
+      <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-bold">DNS guidance</p>
+      <h2 class="text-2xl font-black mt-2">DNS records for {{ website.domain }}</h2>
+      <p class="mt-2 text-sm text-slate-400 leading-6">These records are advisory. PlazaPanel does not modify Cloudflare, Namecheap, or registrar DNS automatically in this phase.</p>
+      <div class="mt-6 overflow-x-auto rounded-2xl border border-white/10">
+        <table class="min-w-full text-sm">
+          <thead class="bg-white/[0.03] text-slate-400">
+            <tr>
+              <th class="px-4 py-3 text-left">Type</th>
+              <th class="px-4 py-3 text-left">Name</th>
+              <th class="px-4 py-3 text-left">Value</th>
+              <th class="px-4 py-3 text-left">Proxy</th>
+              <th class="px-4 py-3 text-left">Purpose</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-white/10">
+            {% for record in guidance.records %}
+            <tr class="hover:bg-white/[0.03]">
+              <td class="px-4 py-3 font-black text-cyan-200">{{ record.record_type }}</td>
+              <td class="px-4 py-3"><code class="inline-code">{{ record.name }}</code></td>
+              <td class="px-4 py-3"><code class="inline-code">{{ record.value }}</code></td>
+              <td class="px-4 py-3 text-slate-300">{{ record.proxy }}</td>
+              <td class="px-4 py-3 text-slate-400">{{ record.purpose }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel-card p-6">
+      <h2 class="text-xl font-black">Host reverse proxy guidance</h2>
+      <div class="mt-4 grid md:grid-cols-2 gap-4">
+        <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Host public IP</p><code class="inline-code mt-2 inline-block">{{ guidance.public_ip }}</code></div>
+        <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">PlazaPanel container IP</p><code class="inline-code mt-2 inline-block">{{ guidance.container_ip }}</code></div>
+      </div>
+      <ul class="mt-5 space-y-3 text-sm text-slate-300">
+        {% for note in guidance.host_proxy_notes %}<li class="rounded-2xl border border-white/10 bg-white/[0.03] p-4">{{ note }}</li>{% endfor %}
+      </ul>
+    </div>
+
+    <div class="panel-card p-6">
+      <h2 class="text-xl font-black">Verification commands</h2>
+      <p class="mt-2 text-sm text-slate-400">Run these from your workstation or from the host when troubleshooting DNS/routing.</p>
+      <div class="mt-4 space-y-3">
+        {% for command in guidance.verification_commands %}<code class="block rounded-2xl border border-white/10 bg-slate-950/80 p-4 text-sm text-cyan-100 break-all">{{ command }}</code>{% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <aside class="space-y-6">
+    <div class="panel-card p-6 border-plaza-300/20">
+      <h2 class="text-xl font-black">Managed-hosting summary</h2>
+      <div class="mt-4 space-y-3 text-sm">
+        <p><span class="text-slate-500">Domain:</span> <span class="font-bold">{{ website.domain }}</span></p>
+        <p><span class="text-slate-500">Client category:</span> <span class="font-bold">{{ website.client_label }}</span></p>
+        <p><span class="text-slate-500">Runtime:</span> <span class="font-bold">{{ website.technical_label }}</span></p>
+        <p><span class="text-slate-500">Document root:</span></p>
+        <code class="inline-code block break-all">{{ website.document_root }}</code>
+      </div>
+    </div>
+
+    <div class="panel-card p-6 border-amber-300/20">
+      <h2 class="text-xl font-black text-amber-100">Cloudflare notes</h2>
+      <ul class="mt-4 space-y-3 text-sm text-slate-300">
+        {% for note in guidance.cloudflare_notes %}<li class="rounded-2xl border border-amber-300/15 bg-amber-300/10 p-4">{{ note }}</li>{% endfor %}
+      </ul>
+    </div>
+  </aside>
+</div>
+{% endblock %}

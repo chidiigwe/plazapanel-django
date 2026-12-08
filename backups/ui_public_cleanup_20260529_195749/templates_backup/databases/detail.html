@@ -1,0 +1,140 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}{{ database.database_name }} | PlazaPanel{% endblock %}
+{% block page_title %}{{ database.database_name }}{% endblock %}
+{% block page_subtitle %}Database credentials, MariaDB provisioning status, connection testing, and task history.{% endblock %}
+{% block header_actions %}
+<a href="{% url 'databases:edit' database.pk %}" class="rounded-2xl bg-plaza-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-plaza-400 transition">Edit</a>
+<a href="{% url 'databases:index' %}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">All Databases</a>
+{% endblock %}
+{% block content %}
+{% if generated_password %}
+<div class="mb-6 panel-card p-6 border-amber-300/30 bg-amber-300/5">
+    <p class="text-xs uppercase tracking-[0.25em] text-amber-200 font-bold">Save this password now</p>
+    <p class="mt-2 text-sm text-slate-300">For security, treat this as the generated credential for this database record.</p>
+    <div class="mt-4 rounded-2xl bg-slate-950 border border-white/10 p-4 overflow-x-auto">
+        <code class="text-amber-100 text-lg font-black">{{ generated_password }}</code>
+    </div>
+</div>
+{% endif %}
+
+<div class="grid xl:grid-cols-3 gap-6">
+    <div class="xl:col-span-2 space-y-6">
+        <div class="panel-card p-6">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <p class="text-sm text-slate-400">Database</p>
+                    <p class="text-3xl font-black mt-1">{{ database.database_name }}</p>
+                </div>
+                <span class="status-badge {{ database.status_class }}">{{ database.status_label }}</span>
+            </div>
+            <div class="mt-6 grid md:grid-cols-2 gap-4">
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Database user</p><p class="font-black mt-1">{{ database.database_user }}</p></div>
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Host</p><p class="font-black mt-1">{{ database.database_host }}</p></div>
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Assigned website</p><p class="font-black mt-1">{% if database.website %}<a class="text-plaza-200" href="{{ database.website.get_absolute_url }}">{{ database.website.domain }}</a>{% else %}Unassigned{% endif %}</p></div>
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Provisioned</p><p class="font-black mt-1">{{ database.is_provisioned|yesno:'Yes,No' }}</p></div>
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Provisioned at</p><p class="font-black mt-1">{{ database.provisioned_at|default:'Not provisioned' }}</p></div>
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Created</p><p class="font-black mt-1">{{ database.created_at }}</p></div>
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Created by</p><p class="font-black mt-1">{{ database.created_by|default:'Unknown' }}</p></div>
+            </div>
+            {% if database.notes %}
+            <div class="mt-6 panel-card-soft p-4"><p class="text-sm text-slate-400">Notes</p><p class="mt-2 leading-7 text-slate-300">{{ database.notes|linebreaksbr }}</p></div>
+            {% endif %}
+        </div>
+
+        <div class="panel-card p-6">
+            <h2 class="text-xl font-black">Connection summary</h2>
+            <div class="mt-4 space-y-3 text-sm">
+                <p><span class="text-slate-500">Host:</span> <code class="inline-code">{{ database.database_host }}</code></p>
+                <p><span class="text-slate-500">Database:</span> <code class="inline-code">{{ database.database_name }}</code></p>
+                <p><span class="text-slate-500">User:</span> <code class="inline-code">{{ database.database_user }}</code></p>
+                <p class="text-xs text-slate-500 leading-6">Password is only shown after creation or reset. Staff can download credentials or reset the password when needed.</p>
+            </div>
+        </div>
+
+        {% if can_manage_credentials %}
+        <div class="panel-card p-6 border-plaza-300/20">
+            <div class="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                    <p class="text-xs uppercase tracking-[0.25em] text-plaza-200 font-bold">Phase 22</p>
+                    <h2 class="text-xl font-black mt-2">Credential tools</h2>
+                    <p class="mt-2 text-sm text-slate-400 leading-6">Admin-only tools for managed hosting support. Use these when clients lose credentials or when a site cannot connect to its database.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <form method="post" action="{% url 'databases:connection_test' database.pk %}">
+                        {% csrf_token %}
+                        <button class="rounded-2xl border border-emerald-300/30 px-4 py-2 text-sm font-bold text-emerald-100 hover:bg-emerald-300/10 transition" type="submit">Test Connection</button>
+                    </form>
+                    <a class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold hover:bg-white/10 transition" href="{% url 'databases:download_credentials' database.pk %}">Download Credentials</a>
+                </div>
+            </div>
+            <form method="post" action="{% url 'databases:reset_password' database.pk %}" class="mt-6 rounded-3xl border border-amber-300/20 bg-amber-300/5 p-5">
+                {% csrf_token %}
+                <h3 class="font-black text-amber-100">Reset database password</h3>
+                <p class="mt-2 text-sm text-slate-400 leading-6">If this record is already provisioned, PlazaPanel will update the MariaDB user password and show the new password once. If it is not provisioned, only the saved credential record is updated.</p>
+                <div class="mt-5 grid gap-4 md:grid-cols-2">
+                    <label class="flex items-start gap-3 rounded-2xl border border-white/10 bg-slate-950/40 p-4 text-sm text-slate-300">
+                        {{ password_reset_form.generate_password }}
+                        <span><span class="font-bold text-white">Generate password</span><span class="block text-xs text-slate-500 mt-1">Recommended for managed hosting support.</span></span>
+                    </label>
+                    <div>
+                        <label class="form-label" for="id_raw_password">Custom new password</label>
+                        {{ password_reset_form.raw_password }}
+                    </div>
+                    <label class="md:col-span-2 flex items-start gap-3 rounded-2xl border border-amber-300/20 bg-slate-950/40 p-4 text-sm text-slate-300">
+                        {{ password_reset_form.confirm }}
+                        <span>I understand this will replace the saved password and update MariaDB if the database is provisioned.</span>
+                    </label>
+                </div>
+                <button class="mt-5 rounded-2xl bg-amber-400 px-5 py-3 text-sm font-black text-slate-950 hover:bg-amber-300 transition" type="submit">Reset Password</button>
+            </form>
+        </div>
+        {% endif %}
+
+        <div class="panel-card p-6">
+            <h2 class="text-xl font-black">Recent task entries</h2>
+            <div class="mt-4 space-y-3">
+                {% for task in tasks %}
+                <a href="{{ task.get_absolute_url }}" class="panel-card-soft p-4 block hover:bg-white/[0.06] transition">
+                    <div class="flex items-center justify-between gap-4">
+                        <p class="font-bold">{{ task.title }}</p>
+                        <span class="status-badge status-{{ task.status }}">{{ task.get_status_display }}</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-2">{{ task.created_at }}</p>
+                </a>
+                {% empty %}
+                <p class="text-sm text-slate-500">No task entries yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <aside class="space-y-6">
+        <div class="panel-card p-6">
+            <h2 class="text-xl font-black">Actions</h2>
+            <div class="mt-4 space-y-3">
+                {% if not database.is_provisioned %}
+                <form method="post" action="{% url 'databases:provision' database.pk %}">
+                    {% csrf_token %}
+                    <button class="w-full rounded-2xl bg-plaza-500 px-4 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">Provision in MariaDB</button>
+                </form>
+                {% else %}
+                <form method="post" action="{% url 'databases:deprovision' database.pk %}" class="rounded-2xl border border-rose-300/20 p-3">
+                    {% csrf_token %}
+                    <label class="flex items-center gap-2 text-xs text-slate-300 mb-3">
+                        <input type="checkbox" name="drop_user" class="h-4 w-4 rounded border-white/10 bg-slate-900 text-rose-400" checked>
+                        Also drop MariaDB user
+                    </label>
+                    <button class="w-full rounded-2xl bg-rose-500 px-4 py-3 text-sm font-black text-white hover:bg-rose-400 transition" type="submit">Delete from MariaDB</button>
+                </form>
+                {% endif %}
+                <a class="block text-center w-full rounded-2xl border border-white/10 px-4 py-3 text-sm font-bold hover:bg-white/10" href="{% url 'databases:edit' database.pk %}">Edit Record</a>
+                <a class="block text-center w-full rounded-2xl border border-rose-300/20 px-4 py-3 text-sm font-bold text-rose-100 hover:bg-rose-300/10" href="{% url 'databases:delete' database.pk %}">Delete Record Only</a>
+            </div>
+        </div>
+        <div class="panel-card p-6 border-amber-300/20">
+            <p class="text-xs uppercase tracking-[0.25em] text-amber-200 font-bold">Phase 22 safety</p>
+            <p class="mt-2 text-sm text-slate-400 leading-6">MariaDB credential actions are admin-only, use approved SQL only, redact passwords from task logs, and require provisioning flags when updating a real MariaDB user.</p>
+        </div>
+    </aside>
+</div>
+{% endblock %}

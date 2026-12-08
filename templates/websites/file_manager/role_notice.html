@@ -1,0 +1,26 @@
+{% if website %}
+<div class="phase37-filemanager-panel rounded-2xl border border-cyan-400/20 bg-slate-950/70 p-5 shadow-xl shadow-black/20">
+    <div class="flex items-start justify-between gap-4">
+        <div>
+            <p class="text-xs uppercase tracking-[0.22em] text-cyan-300 font-black">Role-aware file manager</p>
+            <h3 class="mt-2 text-lg font-black text-white">Website file access policy</h3>
+        </div>
+        <span class="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1 text-xs font-bold text-cyan-100">
+            Role-aware file manager
+        </span>
+    </div>
+    <div class="mt-4 grid gap-3 md:grid-cols-2">
+        <div class="rounded-xl border border-slate-700/60 bg-slate-900/70 p-4">
+            <p class="text-sm font-bold text-slate-100">Admin/staff mode</p>
+            <p class="mt-2 text-sm text-slate-300">Staff users can manage the Django/Python app root when the site uses Python/Django hosting.</p>
+            <code class="mt-3 block rounded-lg bg-slate-950/90 p-3 text-xs text-cyan-100 break-all">{{ website.app_root|default:website.document_root }}</code>
+        </div>
+        <div class="rounded-xl border border-slate-700/60 bg-slate-900/70 p-4">
+            <p class="text-sm font-bold text-slate-100">Client/user mode</p>
+            <p class="mt-2 text-sm text-slate-300">Regular users are restricted to safe public or media folders. Sensitive files stay protected.</p>
+            <code class="mt-3 block rounded-lg bg-slate-950/90 p-3 text-xs text-cyan-100 break-all">source/public/ or media/</code>
+        </div>
+    </div>
+    <p class="mt-4 text-xs leading-6 text-slate-400">Protected paths include virtual environments, password files, hidden deployment metadata, cache folders, logs, backups, and compiled/binary files.</p>
+</div>
+{% endif %}

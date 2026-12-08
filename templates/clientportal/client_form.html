@@ -1,0 +1,39 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Create Client · PlazaPanel{% endblock %}
+{% block eyebrow %}Client Portal{% endblock %}
+{% block page_title %}Create Client{% endblock %}
+{% block page_subtitle %}Create a non-staff client account and optionally assign website access immediately.{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl panel-card p-6">
+    <form method="post" class="space-y-6">
+        {% csrf_token %}
+
+        {% if form.non_field_errors %}
+            <div class="rounded-2xl border border-rose-300/20 bg-rose-300/10 p-4 text-rose-100">
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
+
+        <div class="grid gap-4 md:grid-cols-2">
+            {% for field in form %}
+            <div class="{% if field.name == 'notes' %}md:col-span-2{% endif %}">
+                <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<p class="mt-1 text-sm text-red-300">{{ error }}</p>{% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="rounded-2xl border border-cyan-300/20 bg-cyan-300/10 p-4">
+            <p class="font-black text-cyan-100">Managed-hosting note</p>
+            <p class="mt-1 text-sm text-slate-300">This creates a normal non-staff client user. It does not give access to server provisioning, deletion, app installation, suspension, or other technical controls.</p>
+        </div>
+
+        <div class="pp-actions-row pt-2">
+            <button class="pp-btn-primary" type="submit">Create Client</button>
+            <a class="pp-btn-secondary" href="{% url 'clientportal:client_list' %}">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

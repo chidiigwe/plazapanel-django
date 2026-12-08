@@ -1,0 +1,92 @@
+{% extends "base/dashboard_base.html" %}
+
+{% block title %}Client Dashboard · PlazaPanel{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 py-8">
+  <div class="mb-8">
+    <p class="text-sm uppercase tracking-widest text-slate-400">PlazaPanel</p>
+    <h1 class="text-3xl font-bold text-slate-100">Client Dashboard</h1>
+    <p class="mt-2 text-slate-400">
+      {% if is_panel_staff %}
+        Staff/Admin view: showing resources available through staff access.
+      {% else %}
+        Client view: showing resources associated with your account.
+      {% endif %}
+    </p>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+    <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+      <p class="text-slate-400 text-sm">Websites</p>
+      <p class="text-3xl font-bold text-white">{{ websites|length }}</p>
+    </div>
+    <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+      <p class="text-slate-400 text-sm">Databases</p>
+      <p class="text-3xl font-bold text-white">{{ databases|length }}</p>
+    </div>
+    <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+      <p class="text-slate-400 text-sm">SSL</p>
+      <p class="text-3xl font-bold text-white">{{ ssl_certificates|length }}</p>
+    </div>
+    <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5">
+      <p class="text-slate-400 text-sm">Backups</p>
+      <p class="text-3xl font-bold text-white">{{ backups|length }}</p>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-6">
+      <h2 class="text-xl font-semibold text-white mb-4">Websites</h2>
+      {% if websites %}
+        <ul class="space-y-3">
+          {% for site in websites %}
+            <li class="text-slate-300 border-b border-slate-800 pb-2">{{ site.domain }}</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-slate-500">No websites available.</p>
+      {% endif %}
+    </section>
+
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-6">
+      <h2 class="text-xl font-semibold text-white mb-4">Databases</h2>
+      {% if databases %}
+        <ul class="space-y-3">
+          {% for db in databases %}
+            <li class="text-slate-300 border-b border-slate-800 pb-2">{{ db.database_name }}</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-slate-500">No databases available.</p>
+      {% endif %}
+    </section>
+
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-6">
+      <h2 class="text-xl font-semibold text-white mb-4">SSL Certificates</h2>
+      {% if ssl_certificates %}
+        <ul class="space-y-3">
+          {% for cert in ssl_certificates %}
+            <li class="text-slate-300 border-b border-slate-800 pb-2">{{ cert.domain }} — {{ cert.status }}</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-slate-500">No SSL certificates available.</p>
+      {% endif %}
+    </section>
+
+    <section class="rounded-2xl bg-slate-900 border border-slate-800 p-6">
+      <h2 class="text-xl font-semibold text-white mb-4">Recent Backups</h2>
+      {% if backups %}
+        <ul class="space-y-3">
+          {% for backup in backups %}
+            <li class="text-slate-300 border-b border-slate-800 pb-2">{{ backup.backup_type }} — {{ backup.status }}</li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-slate-500">No backups available.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

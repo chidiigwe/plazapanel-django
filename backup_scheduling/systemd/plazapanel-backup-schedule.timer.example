@@ -1,0 +1,11 @@
+# Example only. Do not install directly on production until tested.
+[Unit]
+Description=Run PlazaPanel scheduled backups daily
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+RandomizedDelaySec=900
+
+[Install]
+WantedBy=timers.target

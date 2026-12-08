@@ -1,0 +1,82 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Task Detail | PlazaPanel{% endblock %}
+{% block page_title %}Task Detail{% endblock %}
+{% block page_subtitle %}Inspect the status, command/action, output, error, and timing for this server task.{% endblock %}
+{% block header_actions %}
+<a href="{% url 'tasklog:index' %}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm text-slate-300 hover:bg-white/10 transition">Back to logs</a>
+{% endblock %}
+{% block content %}
+<div class="grid xl:grid-cols-3 gap-6">
+    <div class="xl:col-span-2 space-y-6">
+        <div class="panel-card p-6">
+            <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+                <div>
+                    <p class="text-sm text-slate-400">{{ task.get_task_type_display }}</p>
+                    <h2 class="text-2xl font-black mt-2">{{ task.title }}</h2>
+                </div>
+                <span class="status-badge status-{{ task.status }}">{{ task.get_status_display }}</span>
+            </div>
+        </div>
+
+        <div class="panel-card p-6">
+            <h3 class="text-lg font-black">Command/action attempted</h3>
+            {% if task.command %}
+                <pre class="code-block mt-4">{{ task.command }}</pre>
+            {% else %}
+                <p class="text-slate-400 mt-3">No command/action was recorded.</p>
+            {% endif %}
+        </div>
+
+        <div class="panel-card p-6">
+            <h3 class="text-lg font-black">Output</h3>
+            {% if task.output %}
+                <pre class="code-block mt-4">{{ task.output }}</pre>
+            {% else %}
+                <p class="text-slate-400 mt-3">No output recorded.</p>
+            {% endif %}
+        </div>
+
+        <div class="panel-card p-6">
+            <h3 class="text-lg font-black">Error</h3>
+            {% if task.error %}
+                <pre class="code-block code-block-error mt-4">{{ task.error }}</pre>
+            {% else %}
+                <p class="text-slate-400 mt-3">No error recorded.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="space-y-6">
+        <div class="panel-card p-6">
+            <h3 class="text-lg font-black">Task metadata</h3>
+            <dl class="mt-4 space-y-4 text-sm">
+                <div>
+                    <dt class="text-slate-500">Created by</dt>
+                    <dd class="font-bold mt-1">{{ task.created_by.username|default:'System' }}</dd>
+                </div>
+                <div>
+                    <dt class="text-slate-500">Created</dt>
+                    <dd class="font-bold mt-1">{{ task.created_at|date:'M j, Y H:i:s' }}</dd>
+                </div>
+                <div>
+                    <dt class="text-slate-500">Started</dt>
+                    <dd class="font-bold mt-1">{{ task.started_at|date:'M j, Y H:i:s'|default:'Not started' }}</dd>
+                </div>
+                <div>
+                    <dt class="text-slate-500">Completed</dt>
+                    <dd class="font-bold mt-1">{{ task.completed_at|date:'M j, Y H:i:s'|default:'Not completed' }}</dd>
+                </div>
+                <div>
+                    <dt class="text-slate-500">Duration</dt>
+                    <dd class="font-bold mt-1">{{ task.duration|default:'N/A' }}</dd>
+                </div>
+            </dl>
+        </div>
+
+        <div class="panel-card p-6 border-amber-300/20 bg-amber-300/5">
+            <h3 class="text-lg font-black text-amber-100">Phase 5 note</h3>
+            <p class="text-sm text-slate-400 leading-6 mt-3">This audit record is the foundation for safe provisioning. Real commands should only be attached through the approved command runner in later phases.</p>
+        </div>
+    </div>
+</div>
+{% endblock %}

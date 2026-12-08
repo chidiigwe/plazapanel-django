@@ -1,0 +1,130 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Django Deployment Plan | PlazaPanel{% endblock %}
+{% block page_title %}Django Deployment Plan{% endblock %}
+{% block page_subtitle %}Read-only deployment preview for {{ website.domain }}. No server commands are executed on this page.{% endblock %}
+
+{% block header_actions %}
+<a href="{% url 'websites:detail' website.pk %}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Back to Website</a>
+<a href="{% url 'websites:index' %}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Website Manager</a>
+{% endblock %}
+
+{% block content %}
+<section class="rounded-[28px] border border-cyan-300/10 bg-gradient-to-br from-slate-950 via-slate-950 to-black p-6 shadow-2xl shadow-black/30">
+    <div class="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+            <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Phase 37.3A.1</p>
+            <h2 class="mt-2 text-3xl font-black text-white">{{ website.domain }}</h2>
+            <p class="mt-3 max-w-4xl text-sm leading-7 text-slate-400">
+                This is a readable planning page only. It previews the steps PlazaPanel should later execute in Phase 37.3B when deploying Django/Python apps to the target hosting container.
+            </p>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+            <span class="status-badge {{ website.status_class }}">{{ website.status_label }}</span>
+            {% if is_django_python_site %}
+            <span class="status-badge status-success">Django/Python</span>
+            {% else %}
+            <span class="status-badge status-warning">Not Django/Python</span>
+            {% endif %}
+            <span class="status-badge status-cancelled">Read-only</span>
+        </div>
+    </div>
+</section>
+
+{% if not is_django_python_site %}
+<section class="mt-5 rounded-[24px] border border-amber-300/20 bg-amber-300/10 p-5">
+    <h3 class="text-lg font-black text-amber-100">This website is not marked as Django/Python</h3>
+    <p class="mt-2 text-sm leading-6 text-amber-100/80">
+        This page is intended for Python/Django, Flask, FastAPI, or WSGI/ASGI app records. Edit the website record and choose a Python/Django runtime or app template before using this as a deployment reference.
+    </p>
+</section>
+{% endif %}
+
+<section class="mt-5 grid gap-5 xl:grid-cols-3">
+    <div class="xl:col-span-2 rounded-[28px] border border-slate-700/60 bg-slate-950/70 p-6 shadow-xl shadow-black/20">
+        <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Deployment Target</p>
+
+        <div class="mt-5 grid gap-4 md:grid-cols-2">
+            <div class="plan-meta"><span>Target container</span><strong>{{ plan.target_container }}</strong></div>
+            <div class="plan-meta"><span>Domain</span><strong>{{ plan.domain }}</strong></div>
+            <div class="plan-meta"><span>System user</span><strong>{{ plan.system_user }}</strong></div>
+            <div class="plan-meta"><span>App root</span><strong>{{ plan.app_root }}</strong></div>
+            <div class="plan-meta"><span>Source path</span><strong>{{ plan.source_path }}</strong></div>
+            <div class="plan-meta"><span>Virtualenv</span><strong>{{ plan.venv_path }}</strong></div>
+            <div class="plan-meta"><span>WSGI module</span><strong>{{ plan.wsgi_module }}</strong></div>
+            <div class="plan-meta"><span>Settings module</span><strong>{{ plan.settings_module }}</strong></div>
+            <div class="plan-meta"><span>PostgreSQL host</span><strong>{{ plan.postgresql_host }}</strong></div>
+            <div class="plan-meta"><span>PostgreSQL database</span><strong>{{ plan.postgresql_database|default:"Not set" }}</strong></div>
+            <div class="plan-meta"><span>PostgreSQL user</span><strong>{{ plan.postgresql_user|default:"Not set" }}</strong></div>
+            <div class="plan-meta"><span>Gunicorn service</span><strong>{{ plan.gunicorn_service }}</strong></div>
+        </div>
+    </div>
+
+    <aside class="rounded-[28px] border border-slate-700/60 bg-slate-950/70 p-6 shadow-xl shadow-black/20">
+        <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Readiness</p>
+
+        {% if plan.missing %}
+            <div class="mt-5 space-y-3">
+                {% for item in plan.missing %}
+                    <div class="rounded-2xl border border-red-300/20 bg-red-300/10 p-3 text-sm font-bold text-red-100">{{ item }}</div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="mt-5 rounded-2xl border border-emerald-300/20 bg-emerald-300/10 p-4">
+                <p class="text-sm font-black text-emerald-100">Metadata complete</p>
+                <p class="mt-2 text-xs leading-5 text-emerald-100/80">The record has the key metadata required for a future executor phase.</p>
+            </div>
+        {% endif %}
+
+        <div class="mt-5 rounded-2xl border border-amber-300/20 bg-amber-300/10 p-4">
+            <p class="text-sm font-black text-amber-100">Safety</p>
+            <p class="mt-2 text-xs leading-5 text-amber-100/80">
+                Phase 37.3A.1 is read-only. It previews commands but never runs them.
+            </p>
+        </div>
+    </aside>
+</section>
+
+<section class="mt-5 rounded-[28px] border border-slate-700/60 bg-slate-950/70 p-6 shadow-xl shadow-black/20">
+    <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Deployment Steps Preview</p>
+    <p class="mt-2 text-sm text-slate-400">Each command is shown on its own line for readability. Execution will be added later with confirmation screens and task logs.</p>
+
+    <div class="mt-6 space-y-5">
+        {% for group in plan.command_groups %}
+        <div class="rounded-[22px] border border-slate-700/60 bg-slate-900/70 p-5">
+            <h3 class="text-lg font-black text-white">{{ forloop.counter }}. {{ group.title }}</h3>
+            <div class="mt-4 phase-plan-code">
+                {% for command in group.commands %}
+                <code>{{ command }}</code>
+                {% endfor %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="mt-5 grid gap-5 xl:grid-cols-2">
+    <div class="rounded-[28px] border border-slate-700/60 bg-slate-950/70 p-6 shadow-xl shadow-black/20">
+        <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Generated Files</p>
+        <div class="mt-5 space-y-3">
+            {% for label, path in plan.generated_files %}
+            <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                <p class="text-sm font-black text-white">{{ label }}</p>
+                <code class="mt-2 block break-all text-xs text-cyan-100">{{ path }}</code>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="rounded-[28px] border border-slate-700/60 bg-slate-950/70 p-6 shadow-xl shadow-black/20">
+        <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Executor Requirements</p>
+        <ul class="mt-5 space-y-3 text-sm leading-6 text-slate-300">
+            <li>• Confirmation screen before every server action.</li>
+            <li>• Dry-run preview for each command group.</li>
+            <li>• Task log entry for every attempt, success, and failure.</li>
+            <li>• Rollback notes for generated files and services.</li>
+            <li>• No executor should run until the metadata is complete.</li>
+        </ul>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% if path_risk %}
+<div class="phase38-risk phase38-risk-{{ path_risk.level }}">
+  <div>
+    <strong>{{ path_risk.label }}</strong>
+    <p>{{ path_risk.message }}</p>
+  </div>
+  {% if path_risk.read_only %}<span>Read-only</span>{% endif %}
+</div>
+{% endif %}

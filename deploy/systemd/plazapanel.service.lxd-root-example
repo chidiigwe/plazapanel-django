@@ -1,0 +1,22 @@
+[Unit]
+Description=PlazaPanel Django Control Panel - LXD Test Container
+After=network.target mariadb.service nginx.service
+Wants=network.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/plazapanel/plazapanel_phase1
+EnvironmentFile=/opt/plazapanel/plazapanel_phase1/.env
+ExecStart=/opt/plazapanel/plazapanel_phase1/env/bin/gunicorn core.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 120 --access-logfile /var/log/plazapanel/access.log --error-logfile /var/log/plazapanel/error.log
+Restart=always
+RestartSec=5
+KillSignal=SIGQUIT
+TimeoutStopSec=30
+StandardOutput=journal
+StandardError=journal
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

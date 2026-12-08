@@ -1,0 +1,88 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}File Editor | PlazaPanel{% endblock %}
+{% block page_title %}File Manager Pro{% endblock %}
+{% block page_subtitle %}Edit website files with line numbers, syntax-friendly spacing, and safer save workflow.{% endblock %}
+
+{% block header_actions %}
+<a href="{% url 'websites:files' website.pk %}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Back to File Manager</a>
+<a href="{{ website.get_absolute_url }}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Website Detail</a>
+{% endblock %}
+
+{% block content %}
+<section class="grid gap-5 xl:grid-cols-4">
+  <div class="xl:col-span-3 rounded-[28px] border border-slate-700/60 bg-slate-950/70 p-6 shadow-xl shadow-black/20">
+    <div class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+      <div>
+        <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Code Editor</p>
+        <h2 class="mt-2 text-2xl font-black tracking-tight text-white">{% if object %}Edit file{% else %}Create / edit file{% endif %}</h2>
+        <p class="mt-2 text-sm text-slate-400">Website: <strong class="text-slate-200">{{ website.domain }}</strong></p>
+      </div>
+      <span class="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-2 text-xs font-black text-cyan-100">Line numbers enabled</span>
+    </div>
+
+    <form method="post" class="mt-6 space-y-5" data-plaza-code-editor-form>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+      <div class="rounded-2xl border border-red-300/20 bg-red-300/10 p-4 text-sm text-red-100">{{ form.non_field_errors }}</div>
+      {% endif %}
+
+      {% for field in form %}
+        {% if field.name == 'content' or field.name == 'file_content' or field.name == 'body' %}
+        <div class="space-y-2">
+          <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          <div class="plaza-editor-shell" data-plaza-editor-shell>
+            <div class="plaza-editor-toolbar">
+              <div class="plaza-editor-meta">
+                <span class="plaza-editor-dot"></span>
+                <span>Editor</span>
+                <span class="plaza-editor-filename" data-plaza-editor-filename>{{ file_path|default:field.label }}</span>
+              </div>
+              <div class="plaza-editor-actions">
+                <button type="button" class="plaza-editor-tool" data-plaza-wrap>Soft wrap</button>
+                <button type="button" class="plaza-editor-tool" data-plaza-copy>Copy</button>
+              </div>
+            </div>
+            <div class="plaza-editor-body">
+              <pre class="plaza-line-numbers" aria-hidden="true" data-plaza-lines>1</pre>
+              {{ field }}
+            </div>
+          </div>
+          {% if field.errors %}<p class="text-sm text-red-200">{{ field.errors }}</p>{% endif %}
+          <p class="text-xs text-slate-500">A timestamped backup should be created by the server before save when file-edit safety is enabled.</p>
+        </div>
+        {% else %}
+        <div>
+          <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<p class="mt-1 text-xs text-slate-500">{{ field.help_text }}</p>{% endif %}
+          {% if field.errors %}<p class="mt-1 text-sm text-red-200">{{ field.errors }}</p>{% endif %}
+        </div>
+        {% endif %}
+      {% endfor %}
+
+      <div class="flex flex-wrap gap-3 border-t border-white/10 pt-5">
+        <button type="submit" class="rounded-2xl bg-cyan-400 px-5 py-3 text-sm font-black text-slate-950 hover:bg-cyan-300 transition">Save file</button>
+        <a href="{% url 'websites:files' website.pk %}" class="rounded-2xl border border-white/10 px-5 py-3 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Cancel</a>
+      </div>
+    </form>
+  </div>
+
+  <aside class="rounded-[28px] border border-slate-700/60 bg-slate-950/70 p-6 shadow-xl shadow-black/20">
+    <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Safety</p>
+    <div class="mt-5 space-y-4">
+      <div class="rounded-2xl border border-emerald-300/20 bg-emerald-300/10 p-4">
+        <p class="text-sm font-black text-emerald-100">Recommended</p>
+        <p class="mt-2 text-xs leading-5 text-emerald-100/80">Use this editor for HTML, CSS, JS, PHP, Python, env examples, and simple config files.</p>
+      </div>
+      <div class="rounded-2xl border border-amber-300/20 bg-amber-300/10 p-4">
+        <p class="text-sm font-black text-amber-100">Be careful</p>
+        <p class="mt-2 text-xs leading-5 text-amber-100/80">Avoid editing large binary files, private keys, database dumps, or files outside the website root.</p>
+      </div>
+      <div class="rounded-2xl border border-blue-300/20 bg-blue-300/10 p-4">
+        <p class="text-sm font-black text-blue-100">Line numbers</p>
+        <p class="mt-2 text-xs leading-5 text-blue-100/80">Line numbers update as you type. Tabs use four spaces for cleaner editing.</p>
+      </div>
+    </div>
+  </aside>
+</section>
+{% endblock %}

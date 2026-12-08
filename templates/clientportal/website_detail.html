@@ -1,0 +1,44 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}{{ website.domain }} · Client Portal{% endblock %}
+{% block eyebrow %}Client Portal{% endblock %}
+{% block page_title %}{{ website.domain }}{% endblock %}
+{% block page_subtitle %}Client-safe website status and support requests.{% endblock %}
+{% block header_actions %}
+<a class="pp-btn-primary" href="{% url 'clientportal:request_create' %}">+ New Request</a>
+<a class="pp-btn-secondary" href="{% url 'clientportal:my_websites' %}">Back to My Websites</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid gap-6 lg:grid-cols-3">
+    <section class="lg:col-span-2 panel-card p-6">
+        <h2 class="pp-section-title">Website summary</h2>
+        <div class="mt-5 grid gap-4 md:grid-cols-2">
+            <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4"><p class="text-sm text-slate-500">Domain</p><p class="mt-1 font-black text-white">{{ website.domain }}</p></div>
+            <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4"><p class="text-sm text-slate-500">Runtime</p><p class="mt-1 font-black text-white">{{ website.technical_label }}</p></div>
+            <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4"><p class="text-sm text-slate-500">Status</p><p class="mt-1"><span class="status-badge {{ website.status_class }}">{{ website.status_label }}</span></p></div>
+            <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4"><p class="text-sm text-slate-500">SSL</p><p class="mt-1">{% if website.ssl_enabled %}<span class="status-badge status-success">Enabled</span>{% else %}<span class="status-badge status-warning">Not issued</span>{% endif %}</p></div>
+        </div>
+
+        {% if request.user.is_staff or access.can_view_technical_summary %}
+        <div class="mt-5 rounded-2xl border border-cyan-300/20 bg-cyan-300/10 p-4">
+            <p class="text-sm font-black text-cyan-200">Technical summary</p>
+            <p class="mt-2 text-sm text-slate-300">Document root: <code class="inline-code">{{ website.document_root }}</code></p>
+        </div>
+        {% endif %}
+    </section>
+
+    <aside class="panel-card p-6">
+        <h2 class="pp-section-title">Recent requests</h2>
+        <div class="mt-4 space-y-3">
+            {% for item in requests %}
+                <a class="block rounded-2xl border border-white/10 bg-white/[0.03] p-4 hover:bg-white/[0.06]" href="{{ item.get_absolute_url }}">
+                    <p class="font-black text-white">{{ item.subject }}</p>
+                    <p class="mt-1 text-xs text-slate-500">{{ item.get_status_display }} · {{ item.created_at|date:"M j, Y" }}</p>
+                </a>
+            {% empty %}
+                <p class="text-sm text-slate-400">No requests for this website yet.</p>
+            {% endfor %}
+        </div>
+    </aside>
+</div>
+{% endblock %}

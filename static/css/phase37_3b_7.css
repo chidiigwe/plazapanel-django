@@ -1,0 +1,8 @@
+/* Phase 37.3B.7 role-aware file manager */
+.phase37-filemanager-panel { backdrop-filter: blur(18px); }
+.phase37-filemanager-panel code { white-space: normal; }
+.file-manager-root-badge {
+  display: inline-flex; align-items: center; gap: .5rem; border-radius: 999px;
+  border: 1px solid rgba(103,232,249,.25); background: rgba(8,47,73,.45);
+  color: #cffafe; padding: .35rem .7rem; font-size: .75rem; font-weight: 800;
+}

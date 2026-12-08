@@ -1,0 +1,74 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Deploy {{ website.domain }} | PlazaPanel{% endblock %}
+{% block page_title %}Deploy Website{% endblock %}
+{% block page_subtitle %}Upload a ZIP package and deploy it safely into {{ website.domain }} public_html.{% endblock %}
+{% block header_actions %}
+<a href="{% url 'websites:files' website.pk %}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">File Manager</a>
+<a href="{{ website.get_absolute_url }}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Website Details</a>
+{% endblock %}
+{% block content %}
+<div class="grid xl:grid-cols-3 gap-6">
+    <div class="xl:col-span-2 space-y-6">
+        <div class="panel-card p-6">
+            <div class="flex items-start justify-between gap-4">
+                <div>
+                    <p class="text-xs uppercase tracking-[0.25em] text-plaza-300 font-bold">Phase 20</p>
+                    <h2 class="mt-2 text-2xl font-black">ZIP deployment</h2>
+                    <p class="mt-2 text-sm text-slate-400 leading-6">Upload a complete static/PHP website package. PlazaPanel extracts it into this site's document root and records the deployment in Task Logs.</p>
+                </div>
+                <span class="status-badge {{ website.status_class }}">{{ website.status_label }}</span>
+            </div>
+            <form class="mt-6 space-y-5" method="post" enctype="multipart/form-data" action="{% url 'websites:deploy_zip' website.pk %}">
+                {% csrf_token %}
+                <div>
+                    <label class="form-label">Deployment ZIP</label>
+                    {{ form.package }}
+                    <p class="form-help">{{ form.package.help_text }}</p>
+                    {% for error in form.package.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+                </div>
+                <div class="grid md:grid-cols-2 gap-4">
+                    <label class="panel-card-soft p-4 flex gap-3 items-start cursor-pointer">
+                        {{ form.backup_before_deploy }}
+                        <span><span class="block font-bold">Backup before deployment</span><span class="block mt-1 text-sm text-slate-400">Creates a tar.gz backup in the configured PlazaPanel backup directory.</span></span>
+                    </label>
+                    <label class="panel-card-soft p-4 flex gap-3 items-start cursor-pointer border-amber-300/20">
+                        {{ form.replace_existing }}
+                        <span><span class="block font-bold text-amber-100">Replace existing files</span><span class="block mt-1 text-sm text-slate-400">Clears non-hidden files/folders in public_html before extraction.</span></span>
+                    </label>
+                </div>
+                <button class="rounded-2xl bg-plaza-500 px-6 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">Deploy ZIP Package</button>
+            </form>
+        </div>
+
+        <div class="panel-card p-6">
+            <h2 class="text-xl font-black">Deployment target</h2>
+            <div class="mt-4 grid md:grid-cols-2 gap-4 text-sm">
+                <div class="panel-card-soft p-4"><p class="text-slate-400">Domain</p><p class="mt-1 font-bold">{{ website.domain }}</p></div>
+                <div class="panel-card-soft p-4"><p class="text-slate-400">Site type</p><p class="mt-1 font-bold">{{ website.get_site_type_display }}</p></div>
+                <div class="md:col-span-2 panel-card-soft p-4"><p class="text-slate-400">public_html</p><code class="inline-code mt-2 inline-block break-all">{{ website.document_root }}</code></div>
+            </div>
+        </div>
+    </div>
+    <aside class="space-y-4">
+        <div class="panel-card p-6">
+            <h2 class="text-xl font-black">Safe package rules</h2>
+            <ul class="mt-4 space-y-2 text-sm text-slate-400 leading-6">
+                <li>• ZIP files only.</li>
+                <li>• No absolute paths.</li>
+                <li>• No <code class="inline-code">../</code> traversal.</li>
+                <li>• Hidden files such as <code class="inline-code">.env</code> are blocked.</li>
+                <li>• Shell scripts and service files are blocked.</li>
+                <li>• Maximum ZIP size: 75 MB.</li>
+            </ul>
+        </div>
+        <div class="panel-card p-6">
+            <h2 class="text-xl font-black">PHP readiness</h2>
+            <div class="mt-4 space-y-3 text-sm">
+                <p><span class="text-slate-400">PHP:</span> <span class="font-bold">{{ php_readiness.php_binary }}</span></p>
+                <p><span class="text-slate-400">PDO MySQL:</span> <span class="font-bold">{{ php_readiness.pdo_mysql|yesno:'Ready,Missing' }}</span></p>
+                <p><span class="text-slate-400">MySQLi:</span> <span class="font-bold">{{ php_readiness.mysqli|yesno:'Ready,Missing' }}</span></p>
+            </div>
+        </div>
+    </aside>
+</div>
+{% endblock %}

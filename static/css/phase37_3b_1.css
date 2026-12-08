@@ -1,0 +1,21 @@
+
+/* Phase 37.3B.1 — Django executor UI helpers */
+.executor-warning {
+  border: 1px solid rgba(251, 191, 36, .25);
+  background: rgba(251, 191, 36, .10);
+  color: #fde68a;
+  border-radius: 1rem;
+  padding: 1rem;
+}
+.executor-command {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border: 1px solid rgba(148, 163, 184, .18);
+  background: rgba(2, 6, 23, .72);
+  border-radius: .9rem;
+  padding: .8rem 1rem;
+  color: #bae6fd;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: .82rem;
+}

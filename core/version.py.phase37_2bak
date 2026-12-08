@@ -1,0 +1,13 @@
+PLAZAPANEL_NAME = "PlazaPanel"
+PLAZAPANEL_VERSION = "0.1.0-mvp-rc21.1"
+
+PLAZAPANEL_RELEASE_STAGE = "File Manager Pro Editor"
+PLAZAPANEL_STAGE = PLAZAPANEL_RELEASE_STAGE
+
+PLAZAPANEL_PHASE = "Phase 37.1"
+
+PLAZAPANEL_BUILD = "Phase 37.1 · File Manager Pro Editor"
+PLAZAPANEL_BUILD = "Phase 37.1 · File Manager Pro Editor"
+
+# Backward-compatible alias expected by management commands/templates.
+PLAZAPANEL_BUILD_LABEL = PLAZAPANEL_BUILD

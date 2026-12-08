@@ -1,0 +1,80 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Backups | PlazaPanel{% endblock %}
+{% block page_title %}Backups{% endblock %}
+{% block page_subtitle %}Create, run, and track website-file, database, and full-backup jobs.{% endblock %}
+{% block header_actions %}
+<a href="{% url 'backups:create' %}" class="rounded-2xl bg-plaza-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-plaza-400 transition">Create Backup Record</a>
+{% endblock %}
+{% block content %}
+<div class="grid md:grid-cols-4 gap-4 mb-6">
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">Total</p><p class="text-3xl font-black mt-1">{{ stats.total }}</p></div>
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">Successful</p><p class="text-3xl font-black mt-1">{{ stats.success }}</p></div>
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">Pending</p><p class="text-3xl font-black mt-1">{{ stats.pending }}</p></div>
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">Failed</p><p class="text-3xl font-black mt-1">{{ stats.failed }}</p></div>
+</div>
+
+<div class="panel-card p-5 mb-6">
+    <form method="get" class="grid lg:grid-cols-4 gap-3">
+        <input class="form-input" type="search" name="q" value="{{ query }}" placeholder="Search target, path, checksum...">
+        <select class="form-input" name="type">
+            <option value="">All backup types</option>
+            {% for value,label in type_choices %}<option value="{{ value }}" {% if backup_type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <select class="form-input" name="status">
+            <option value="">All statuses</option>
+            {% for value,label in status_choices %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <button class="rounded-2xl bg-white/10 border border-white/10 px-4 py-3 text-sm font-bold hover:bg-white/15" type="submit">Filter</button>
+    </form>
+</div>
+
+<div class="panel-card overflow-hidden">
+    <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-white/10">
+            <thead class="bg-white/[0.03]">
+                <tr>
+                    <th class="table-th">Backup</th>
+                    <th class="table-th">Target</th>
+                    <th class="table-th">Status</th>
+                    <th class="table-th">Size</th>
+                    <th class="table-th">Created</th>
+                    <th class="table-th">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-white/10">
+                {% for backup in page_obj %}
+                <tr class="hover:bg-white/[0.03] transition">
+                    <td class="table-td">
+                        <a class="font-black text-plaza-100 hover:text-plaza-300" href="{{ backup.get_absolute_url }}">{{ backup.get_backup_type_display }}</a>
+                        <p class="text-xs text-slate-500 mt-1">Record #{{ backup.pk }}</p>
+                    </td>
+                    <td class="table-td">
+                        <p class="font-bold">{{ backup.target_label }}</p>
+                        {% if backup.file_path %}<p class="text-xs text-slate-500 mt-1 truncate max-w-sm">{{ backup.file_path }}</p>{% endif %}
+                    </td>
+                    <td class="table-td"><span class="status-badge {{ backup.status_class }}">{{ backup.get_status_display }}</span></td>
+                    <td class="table-td text-sm text-slate-300">{{ backup.human_file_size }}</td>
+                    <td class="table-td text-sm text-slate-400">{{ backup.created_at }}</td>
+                    <td class="table-td"><a class="rounded-xl border border-white/10 px-3 py-2 text-xs font-bold hover:bg-white/10" href="{{ backup.get_absolute_url }}">View</a></td>
+                </tr>
+                {% empty %}
+                <tr><td class="table-td text-slate-500" colspan="6">No backup records yet. Create the first backup record.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<div class="mt-6 flex items-center gap-2">
+    {% if page_obj.has_previous %}<a class="pager-link" href="?page={{ page_obj.previous_page_number }}&q={{ query }}&status={{ status }}&type={{ backup_type }}">Previous</a>{% endif %}
+    <span class="text-sm text-slate-500">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a class="pager-link" href="?page={{ page_obj.next_page_number }}&q={{ query }}&status={{ status }}&type={{ backup_type }}">Next</a>{% endif %}
+</div>
+{% endif %}
+
+<div class="mt-6 panel-card p-6 border-amber-300/20">
+    <p class="text-xs uppercase tracking-[0.25em] text-amber-200 font-bold">Backup & Restore Safety</p>
+    <p class="mt-2 text-sm text-slate-400 leading-6">Real backup and restore actions run only when <code class="inline-code">PLAZAPANEL_PROVISIONING_ENABLED=True</code> and <code class="inline-code">PLAZAPANEL_BACKUP_PROVISIONING_ENABLED=True</code>. Backup files are stored under the configured backup root, and restore actions are restricted to staff users.</p>
+</div>
+{% endblock %}

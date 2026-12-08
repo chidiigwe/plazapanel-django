@@ -1,0 +1,86 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}{% if mode == 'create' %}Create Database{% else %}Edit Database{% endif %} | PlazaPanel{% endblock %}
+{% block page_title %}{% if mode == 'create' %}Create Database Record{% else %}Edit Database Record{% endif %}{% endblock %}
+{% block page_subtitle %}Create or update database credentials safely. Database provisioning depends on the enabled server settings.{% endblock %}
+{% block header_actions %}
+<a href="{% url 'databases:index' %}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Back to Databases</a>
+{% endblock %}
+{% block content %}
+<div class="grid xl:grid-cols-3 gap-6">
+    <form method="post" class="xl:col-span-2 panel-card p-6 space-y-5">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="message-card error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <div>
+            <label class="form-label" for="{{ form.website.id_for_label }}">Assign to website</label>
+            {{ form.website }}
+            {% for error in form.website.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-5">
+            <div>
+                <label class="form-label" for="{{ form.database_name.id_for_label }}">Database name</label>
+                {{ form.database_name }}
+                {% if form.database_name.help_text %}<p class="text-xs text-slate-500 mt-2">{{ form.database_name.help_text }}</p>{% endif %}
+                {% for error in form.database_name.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+            </div>
+            <div>
+                <label class="form-label" for="{{ form.database_user.id_for_label }}">Database user</label>
+                {{ form.database_user }}
+                {% if form.database_user.help_text %}<p class="text-xs text-slate-500 mt-2">{{ form.database_user.help_text }}</p>{% endif %}
+                {% for error in form.database_user.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+            </div>
+        </div>
+
+        <div>
+            <label class="form-label" for="{{ form.database_host.id_for_label }}">Database host</label>
+            {{ form.database_host }}
+            {% for error in form.database_host.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+        </div>
+
+        <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4 space-y-4">
+            <div class="flex items-start gap-3">
+                {{ form.generate_password }}
+                <div>
+                    <label class="font-bold" for="{{ form.generate_password.id_for_label }}">Generate password automatically</label>
+                    <p class="text-xs text-slate-500 mt-1">Recommended for the MVP. The generated password will be shown once after saving.</p>
+                </div>
+            </div>
+            <div>
+                <label class="form-label" for="{{ form.raw_password.id_for_label }}">Custom password</label>
+                {{ form.raw_password }}
+                {% for error in form.raw_password.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+            </div>
+        </div>
+
+        <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4 flex items-center gap-3">
+            {{ form.is_active }}
+            <div>
+                <label class="font-bold" for="{{ form.is_active.id_for_label }}">Active record</label>
+                <p class="text-xs text-slate-500 mt-1">This is a PlazaPanel status flag only.</p>
+            </div>
+        </div>
+
+        <div>
+            <label class="form-label" for="{{ form.notes.id_for_label }}">Internal notes</label>
+            {{ form.notes }}
+            {% for error in form.notes.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+        </div>
+
+        <div class="flex flex-wrap gap-3 pt-2">
+            <button class="rounded-2xl bg-plaza-500 px-5 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">{% if mode == 'create' %}Create Record{% else %}Save Changes{% endif %}</button>
+            <a class="rounded-2xl border border-white/10 px-5 py-3 text-sm font-bold text-slate-300 hover:bg-white/10" href="{% if database %}{{ database.get_absolute_url }}{% else %}{% url 'databases:index' %}{% endif %}">Cancel</a>
+        </div>
+    </form>
+
+    <aside class="panel-card p-6 h-fit">
+        <p class="text-xs uppercase tracking-[0.25em] text-plaza-300 font-bold">Database safety rule</p>
+        <h2 class="text-xl font-black mt-2">Record first, provision later</h2>
+        <p class="text-sm text-slate-400 leading-6 mt-3">This phase creates a PlazaPanel record, generated credentials, and a task log. It does not touch MariaDB yet.</p>
+        <div class="mt-5 rounded-2xl bg-white/[0.03] border border-white/10 p-4">
+            <p class="text-sm font-bold">Allowed characters</p>
+            <code class="inline-code mt-2 inline-block">letters_numbers_underscore</code>
+        </div>
+    </aside>
+</div>
+{% endblock %}

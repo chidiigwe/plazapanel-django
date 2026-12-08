@@ -1,0 +1,11 @@
+{
+  "product_name": "PlazaPanel",
+  "product_version": "0.1.0",
+  "product_stage": "Managed Hosting",
+  "product_tagline": "Control Panel",
+  "company_name": "Website Plaza",
+  "support_email": "support@websiteplaza.net",
+  "support_url": "https://websiteplaza.net",
+  "primary_domain": "",
+  "footer_note": "Managed hosting operations made simple."
+}

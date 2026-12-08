@@ -1,0 +1,24 @@
+{% extends 'base/dashboard_base.html' %}
+{% block page_title %}Deploy Django · {{ website.domain }}{% endblock %}
+{% block page_subtitle %}Upload a project, configure its runtime and follow deployment progress.{% endblock %}
+{% block content %}
+<div class="grid gap-6 xl:grid-cols-2">
+<section class="panel-card p-6 space-y-4">
+<h2 class="text-xl font-bold">Upload &amp; deploy</h2>
+<p>Select Python runtime and Django framework in <a class="text-cyan-300" href="{% url 'websites:edit' website.pk %}">website settings</a>. Upload a clean source ZIP. The worker installs requirements, checks Django, optionally migrates, collects static files and starts Gunicorn behind Nginx.</p>
+<form method="post" enctype="multipart/form-data" class="space-y-4">{% csrf_token %}
+{{ form.non_field_errors }}
+{% for field in form %}<div><label class="block font-bold" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}<p class="text-sm text-slate-400">{{ field.help_text }}</p><div class="text-red-300">{{ field.errors }}</div></div>{% endfor %}
+<button class="rounded-xl bg-cyan-400 text-slate-950 px-5 py-3 font-bold" name="action" value="deploy">Upload &amp; Deploy</button>
+</form>
+<p class="text-sm text-slate-400">A failed release keeps the previous code where possible. Migrations and shared files are not reversed. Back up the database before schema changes. The root URL must return HTTP 200–399 for deployment to pass.</p>
+</section>
+<section class="space-y-5">
+<div class="panel-card p-6"><h2 class="font-bold text-xl">Application controls</h2>
+<form method="post" class="flex gap-3 my-4">{% csrf_token %}<button class="rounded-xl border px-4 py-2" name="action" value="restart">Restart</button><button class="rounded-xl border px-4 py-2" name="action" value="logs">Fetch application logs</button><button class="rounded-xl border px-4 py-2" name="action" value="rollback">Restore previous code</button></form>
+<p>Hosting endpoint: this container’s Nginx on port 80, using Host: {{ website.domain }}. Public DNS, the host Apache proxy and HTTPS must route to this container before the domain is publicly usable.</p>
+<a class="text-cyan-300" href="">Refresh deployment status</a></div>
+{% for job in jobs %}<article class="panel-card p-5"><h3 class="font-bold">#{{ job.pk }} · {{ job.action|title }} · {{ job.status|upper }}</h3><p class="text-sm text-slate-400">{{ job.created_at }}</p><pre class="whitespace-pre-wrap text-sm mt-3">{{ job.log|default:'Waiting for the deployment worker…' }}</pre></article>{% empty %}<p>No deployments yet.</p>{% endfor %}
+</section></div>
+<style>input:not([type=checkbox]),textarea,select{width:100%;background:#0f172a;color:#e2e8f0;border:1px solid #475569;border-radius:.7rem;padding:.7rem;margin:.4rem 0} .errorlist{color:#fca5a5}</style>
+{% endblock %}

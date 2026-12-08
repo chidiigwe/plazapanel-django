@@ -1,0 +1,83 @@
+{% extends "base/dashboard_base.html" %}
+
+{% block title %}Release Readiness · PlazaPanel{% endblock %}
+{% block page_title %}Release Readiness{% endblock %}
+{% block page_subtitle %}Production health, installer safety, UI cleanup, and deployment readiness checks.{% endblock %}
+
+{% block content %}
+<div class="grid xl:grid-cols-4 gap-6">
+    <section class="xl:col-span-4 grid md:grid-cols-4 gap-4">
+        <div class="panel-card p-6">
+            <p class="text-sm text-slate-400">Readiness score</p>
+            <p class="text-4xl font-black mt-2">{{ summary.score }}%</p>
+        </div>
+        <div class="panel-card p-6">
+            <p class="text-sm text-slate-400">Passed</p>
+            <p class="text-4xl font-black mt-2 text-emerald-200">{{ summary.passed }}</p>
+        </div>
+        <div class="panel-card p-6">
+            <p class="text-sm text-slate-400">Warnings</p>
+            <p class="text-4xl font-black mt-2 text-amber-200">{{ summary.warnings }}</p>
+        </div>
+        <div class="panel-card p-6">
+            <p class="text-sm text-slate-400">Failures</p>
+            <p class="text-4xl font-black mt-2 text-rose-200">{{ summary.failed }}</p>
+        </div>
+    </section>
+
+    <section class="xl:col-span-4 panel-card p-6">
+        {% if summary.ready %}
+            <div class="rounded-2xl border border-emerald-300/20 bg-emerald-400/10 p-5">
+                <p class="text-lg font-black text-emerald-100">PlazaPanel appears ready for release.</p>
+                <p class="mt-2 text-sm text-emerald-50/80">All checks passed. Continue monitoring logs after deployment.</p>
+            </div>
+        {% elif summary.failed %}
+            <div class="rounded-2xl border border-rose-300/20 bg-rose-400/10 p-5">
+                <p class="text-lg font-black text-rose-100">Action required before release.</p>
+                <p class="mt-2 text-sm text-rose-50/80">Resolve failed checks before treating this install as production-ready.</p>
+            </div>
+        {% else %}
+            <div class="rounded-2xl border border-amber-300/20 bg-amber-400/10 p-5">
+                <p class="text-lg font-black text-amber-100">Release is close, but review warnings.</p>
+                <p class="mt-2 text-sm text-amber-50/80">Warnings may be acceptable in a test container but should be reviewed before production.</p>
+            </div>
+        {% endif %}
+    </section>
+
+    {% for category, items in grouped_checks.items %}
+        <section class="xl:col-span-4 panel-card p-6">
+            <div class="flex items-center justify-between gap-4 mb-4">
+                <h2 class="text-xl font-black">{{ category }}</h2>
+                <span class="text-xs uppercase tracking-[0.2em] text-slate-500">{{ items|length }} checks</span>
+            </div>
+
+            <div class="space-y-3">
+                {% for check in items %}
+                    <div class="rounded-2xl border p-4
+                        {% if check.status == 'pass' %}border-emerald-300/20 bg-emerald-400/5
+                        {% elif check.status == 'warn' %}border-amber-300/20 bg-amber-400/5
+                        {% else %}border-rose-300/20 bg-rose-400/5{% endif %}">
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <p class="font-black">{{ check.name }}</p>
+                                {% if check.detail %}
+                                    <p class="mt-1 text-sm text-slate-400 break-words">{{ check.detail }}</p>
+                                {% endif %}
+                                {% if check.fix and check.status != 'pass' %}
+                                    <p class="mt-2 text-sm text-slate-300"><span class="font-bold">Fix:</span> {{ check.fix }}</p>
+                                {% endif %}
+                            </div>
+                            <span class="rounded-full px-3 py-1 text-xs font-black uppercase tracking-[0.18em]
+                                {% if check.status == 'pass' %}bg-emerald-300/15 text-emerald-100
+                                {% elif check.status == 'warn' %}bg-amber-300/15 text-amber-100
+                                {% else %}bg-rose-300/15 text-rose-100{% endif %}">
+                                {{ check.status }}
+                            </span>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+    {% endfor %}
+</div>
+{% endblock %}

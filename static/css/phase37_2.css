@@ -1,0 +1,6 @@
+/* Phase 37.2 — Django/Python hosting UI */
+.status-info {
+  background: rgba(59, 130, 246, 0.15) !important;
+  color: #bfdbfe !important;
+  border-color: rgba(96, 165, 250, 0.25) !important;
+}

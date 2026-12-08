@@ -1,0 +1,32 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Clients · PlazaPanel{% endblock %}
+{% block eyebrow %}Client Portal{% endblock %}
+{% block page_title %}Clients{% endblock %}
+{% block page_subtitle %}Create and manage non-staff client users for Website Plaza managed hosting.{% endblock %}
+{% block header_actions %}
+<a class="pp-btn-primary" href="{% url 'clientportal:client_create' %}">+ Create Client</a>
+<a class="pp-btn-secondary" href="{% url 'clientportal:access_list' %}">Website Access</a>
+{% endblock %}
+
+{% block content %}
+<div class="panel-card overflow-hidden">
+    <table>
+        <thead>
+            <tr><th>Client</th><th>Email</th><th>Status</th><th>Assigned websites</th><th>Joined</th></tr>
+        </thead>
+        <tbody>
+            {% for client in clients %}
+            <tr>
+                <td><p class="font-black text-white">{{ client.username }}</p><p class="text-xs text-slate-500">{{ client.first_name }} {{ client.last_name }}</p></td>
+                <td>{{ client.email }}</td>
+                <td>{% if client.is_active %}<span class="status-badge status-success">Active</span>{% else %}<span class="status-badge status-cancelled">Inactive</span>{% endif %}</td>
+                <td>{{ client.website_accesses.count }}</td>
+                <td>{{ client.date_joined|date:"M j, Y" }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5" class="text-center text-slate-400 py-8">No client users yet.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

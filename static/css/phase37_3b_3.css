@@ -1,0 +1,7 @@
+/* Phase 37.3B.3 PostgreSQL executor polish */
+.phase37-db-note {
+  border: 1px solid rgba(34, 211, 238, .18);
+  background: rgba(8, 47, 73, .28);
+  border-radius: 1rem;
+  padding: 1rem;
+}

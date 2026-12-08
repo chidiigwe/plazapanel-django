@@ -1,0 +1,96 @@
+import io
+import json
+import tempfile
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.test import TestCase, SimpleTestCase, override_settings
+from django.core.files.uploadedfile import SimpleUploadedFile
+from websites.models import Website
+from .archives import extract_package, DeployError
+from .forms import parse_environment
+from .models import Deployment
+
+
+def package(entries):
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, 'w') as archive:
+        for name, value in entries.items():
+            archive.writestr(name, value)
+    stream.seek(0)
+    return stream
+
+
+class ArchiveTests(SimpleTestCase):
+    def test_wrapped_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = extract_package(package({'project/manage.py': '', 'project/requirements.txt': 'Django'}), Path(directory) / 'release')
+            self.assertEqual(root.name, 'project')
+
+    def test_rejects_traversal_absolute_secret_and_symlink(self):
+        for name in ['../outside', '/outside', 'a/../../outside', 'a\\outside', '.env', 'project/.env.production', 'db.sqlite3']:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                with self.assertRaises(DeployError):
+                    extract_package(package({name: 'bad'}), Path(directory) / 'release')
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, 'w') as archive:
+            item = zipfile.ZipInfo('link')
+            item.external_attr = 0o120777 << 16
+            archive.writestr(item, '/etc/passwd')
+        stream.seek(0)
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(DeployError):
+            extract_package(stream, Path(directory) / 'release')
+
+    def test_reserved_environment(self):
+        for key in ['PATH', 'LD_PRELOAD', 'PYTHONPATH', 'DJANGO_SETTINGS_MODULE']:
+            with self.assertRaises(ValidationError):
+                parse_environment(f'{key}=unsafe')
+        self.assertEqual(parse_environment('SECRET_KEY=a=b\n# comment'), {'SECRET_KEY': 'a=b'})
+
+
+class AccessTests(TestCase):
+    def setUp(self):
+        self.owner = get_user_model().objects.create_user('owner', password='test')
+        self.admin = get_user_model().objects.create_user('admin', password='test', is_staff=True)
+        self.site = Website.objects.create(domain='demo.example.com', runtime='python', app_template='django', created_by=self.owner)
+        self.url = f'/django-apps/{self.site.pk}/'
+
+    def test_client_cannot_queue_or_read_deployments(self):
+        self.client.force_login(self.owner)
+        response = self.client.post(self.url, {'action': 'restart'})
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Deployment.objects.exists())
+
+    def test_post_requires_csrf(self):
+        from django.test import Client
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.admin)
+        self.assertEqual(client.post(self.url, {'action': 'restart'}).status_code, 403)
+
+    def test_queues_private_package_and_prevents_duplicate(self):
+        self.client.force_login(self.admin)
+        with tempfile.TemporaryDirectory() as directory, override_settings(PLAZAPANEL_DJANGO_QUEUE=directory):
+            upload = SimpleUploadedFile('project.zip', package({'manage.py': '', 'requirements.txt': ''}).getvalue())
+            response = self.client.post(self.url, {'package': upload, 'settings_module': 'config.settings', 'wsgi_module': 'config.wsgi:application', 'python_version': '3.12', 'environment': 'SECRET_KEY=private-value'})
+            self.assertEqual(response.status_code, 302)
+            job = Deployment.objects.get()
+            secret = Path(directory) / str(job.pk) / 'environment.json'
+            self.assertEqual(secret.stat().st_mode & 0o777, 0o600)
+            self.assertNotIn('private-value', job.log)
+            self.client.post(self.url, {'action': 'restart'})
+            self.assertEqual(Deployment.objects.count(), 1)
+
+    def test_worker_failure_is_recorded_and_upload_removed(self):
+        from .worker import process_queue
+        job = Deployment.objects.create(website=self.site, created_by=self.admin)
+        with tempfile.TemporaryDirectory() as directory, override_settings(PLAZAPANEL_DJANGO_QUEUE=directory, PLAZAPANEL_PROVISIONING_ENABLED=True):
+            (Path(directory) / str(job.pk)).mkdir()
+            with patch('djangoapps.worker.os.geteuid', return_value=0), patch('djangoapps.worker.execute', side_effect=DeployError('Health check failed')):
+                process_queue()
+            job.refresh_from_db()
+            self.assertEqual(job.status, 'failed')
+            self.assertIn('Health check failed', job.log)
+            self.assertFalse((Path(directory) / str(job.pk)).exists())

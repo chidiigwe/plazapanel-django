@@ -1,0 +1,89 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Files · {{ website.domain }} | PlazaPanel{% endblock %}
+{% block page_title %}File Manager Lite{% endblock %}
+{% block page_subtitle %}Upload, create, edit, and delete safe files inside {{ website.domain }} public_html.{% endblock %}
+{% block header_actions %}
+<a href="{% url 'websites:deploy' website.pk %}" class="rounded-2xl bg-plaza-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-plaza-400 transition">Deploy ZIP</a>
+<a href="{% url 'websites:file_create' website.pk %}" class="rounded-2xl bg-plaza-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-plaza-400 transition">New File</a>
+<a href="{{ website.get_absolute_url }}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Website Detail</a>
+{% endblock %}
+{% block content %}
+<div class="grid xl:grid-cols-3 gap-6">
+    <div class="xl:col-span-2 space-y-6">
+        <div class="panel-card p-6">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <p class="text-sm text-slate-400">Website</p>
+                    <h2 class="text-2xl font-black mt-1">{{ website.domain }}</h2>
+                    <code class="inline-code mt-3 inline-block break-all">{{ website.document_root }}</code>
+                </div>
+                {% if root_exists %}<span class="status-badge status-success">Root exists</span>{% else %}<span class="status-badge status-failed">Root missing</span>{% endif %}
+            </div>
+            {% if manager_error %}<p class="mt-4 rounded-2xl border border-red-400/20 bg-red-400/10 p-4 text-red-100">{{ manager_error }}</p>{% endif %}
+        </div>
+
+        <div class="panel-card overflow-hidden">
+            <div class="p-6 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-xl font-black">Files in public_html</h2>
+                    <p class="text-sm text-slate-400 mt-1">Editable text files can be opened directly. Empty folders can be deleted.</p>
+                </div>
+                <a href="{% url 'websites:file_create' website.pk %}" class="rounded-xl border border-white/10 px-3 py-2 text-sm font-bold hover:bg-white/10">Create file</a>
+            </div>
+            {% if file_items %}
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead><tr class="table-head"><th class="table-th">Name</th><th class="table-th">Type</th><th class="table-th">Size</th><th class="table-th">Modified</th><th class="table-th">Actions</th></tr></thead>
+                    <tbody class="divide-y divide-white/10">
+                        {% for item in file_items %}
+                        <tr>
+                            <td class="table-td"><code class="inline-code">{{ item.relative_path }}</code></td>
+                            <td class="table-td">{% if item.is_dir %}Folder{% else %}{{ item.mime_type }}{% endif %}</td>
+                            <td class="table-td">{{ item.display_size }}</td>
+                            <td class="table-td">{{ item.modified_at|date:'Y-m-d H:i' }}</td>
+                            <td class="table-td">
+                                <div class="flex flex-wrap gap-2">
+                                    {% if item.editable %}<a class="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/10" href="{% url 'websites:file_edit' website.pk %}?path={{ item.relative_path|urlencode }}">Edit</a>{% endif %}
+                                    <a class="rounded-xl border border-red-400/20 px-3 py-1.5 text-xs font-bold text-red-100 hover:bg-red-400/10" href="{% url 'websites:file_delete' website.pk %}?path={{ item.relative_path|urlencode }}">Delete</a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="p-10 text-center text-slate-400">No files found yet. Provision the website or upload the first file.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <aside class="space-y-6">
+        <div class="panel-card p-6">
+            <h2 class="text-xl font-black">Upload file</h2>
+            <form class="mt-4 space-y-4" method="post" enctype="multipart/form-data" action="{% url 'websites:file_upload' website.pk %}">
+                {% csrf_token %}
+                <div><label class="form-label">File</label>{{ upload_form.uploaded_file }}</div>
+                <div><label class="form-label">Destination path</label>{{ upload_form.destination_path }}<p class="form-help">{{ upload_form.destination_path.help_text }}</p></div>
+                <button class="w-full rounded-2xl bg-plaza-500 px-4 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">Upload</button>
+            </form>
+        </div>
+
+        <div class="panel-card p-6">
+            <h2 class="text-xl font-black">PHP readiness</h2>
+            <div class="mt-4 space-y-3 text-sm">
+                <p><span class="text-slate-400">PHP:</span> <span class="font-bold">{{ php_readiness.php_binary }}</span></p>
+                <p><span class="text-slate-400">PDO MySQL:</span> <span class="font-bold">{{ php_readiness.pdo_mysql|yesno:'Ready,Missing' }}</span></p>
+                <p><span class="text-slate-400">MySQLi:</span> <span class="font-bold">{{ php_readiness.mysqli|yesno:'Ready,Missing' }}</span></p>
+                <p><span class="text-slate-400">mysqlnd:</span> <span class="font-bold">{{ php_readiness.mysqlnd|yesno:'Ready,Missing' }}</span></p>
+                {% if php_readiness.error %}<p class="text-red-100">{{ php_readiness.error }}</p>{% endif %}
+            </div>
+        </div>
+
+        <div class="panel-card p-6 border-amber-300/20">
+            <p class="text-xs uppercase tracking-[0.25em] text-amber-200 font-bold">Safety note</p>
+            <p class="mt-2 text-sm text-slate-400 leading-6">The lite file manager only works inside this website's document root. It blocks hidden paths, parent-directory traversal, and dangerous executable upload extensions.</p>
+        </div>
+    </aside>
+</div>
+{% endblock %}

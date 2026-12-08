@@ -1,0 +1,118 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Task Logs | PlazaPanel{% endblock %}
+{% block page_title %}Task Logs{% endblock %}
+{% block page_subtitle %}Audit every server action before PlazaPanel begins real provisioning commands.{% endblock %}
+{% block content %}
+<div class="grid md:grid-cols-4 gap-5 mb-6">
+    <div class="panel-card p-5">
+        <p class="text-sm text-slate-400">Total tasks</p>
+        <p class="text-3xl font-black mt-2">{{ total_tasks }}</p>
+    </div>
+    <div class="panel-card p-5">
+        <p class="text-sm text-slate-400">Pending/running</p>
+        <p class="text-3xl font-black mt-2 text-amber-200">{{ pending_count|add:running_count }}</p>
+    </div>
+    <div class="panel-card p-5">
+        <p class="text-sm text-slate-400">Successful</p>
+        <p class="text-3xl font-black mt-2 text-plaza-200">{{ success_count }}</p>
+    </div>
+    <div class="panel-card p-5">
+        <p class="text-sm text-slate-400">Failed</p>
+        <p class="text-3xl font-black mt-2 text-red-200">{{ failed_count }}</p>
+    </div>
+</div>
+
+<div class="panel-card p-5 mb-6">
+    <form method="get" class="grid lg:grid-cols-4 gap-4 items-end">
+        <div>
+            <label class="form-label" for="q">Search</label>
+            <input id="q" name="q" value="{{ q }}" class="form-input" placeholder="Task title or command">
+        </div>
+        <div>
+            <label class="form-label" for="status">Status</label>
+            <select id="status" name="status" class="form-input">
+                <option value="">All statuses</option>
+                {% for value,label in status_choices %}
+                    <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="type">Task type</label>
+            <select id="type" name="type" class="form-input">
+                <option value="">All task types</option>
+                {% for value,label in type_choices %}
+                    <option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="flex gap-3">
+            <button class="rounded-2xl bg-plaza-500 px-5 py-3 text-sm font-bold text-slate-950 hover:bg-plaza-400 transition" type="submit">Filter</button>
+            <a class="rounded-2xl border border-white/10 px-5 py-3 text-sm text-slate-300 hover:bg-white/10 transition" href="{% url 'tasklog:index' %}">Reset</a>
+        </div>
+    </form>
+</div>
+
+<div class="panel-card overflow-hidden">
+    <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-4">
+        <div>
+            <h2 class="text-lg font-black">Server action audit trail</h2>
+            <p class="text-sm text-slate-400 mt-1">Future website, database, SSL, and backup actions will be recorded here.</p>
+        </div>
+    </div>
+
+    {% if tasks %}
+    <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+            <thead class="bg-white/[0.03] text-slate-400">
+                <tr>
+                    <th class="table-th">Task</th>
+                    <th class="table-th">Type</th>
+                    <th class="table-th">Status</th>
+                    <th class="table-th">User</th>
+                    <th class="table-th">Created</th>
+                    <th class="table-th text-right">View</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-white/10">
+                {% for task in tasks %}
+                <tr class="hover:bg-white/[0.03] transition">
+                    <td class="table-td">
+                        <p class="font-bold text-slate-100">{{ task.title }}</p>
+                        {% if task.command %}<p class="text-xs text-slate-500 mt-1 truncate max-w-lg">{{ task.command }}</p>{% endif %}
+                    </td>
+                    <td class="table-td text-slate-300">{{ task.get_task_type_display }}</td>
+                    <td class="table-td"><span class="status-badge status-{{ task.status }}">{{ task.get_status_display }}</span></td>
+                    <td class="table-td text-slate-400">{{ task.created_by.username|default:'System' }}</td>
+                    <td class="table-td text-slate-400">{{ task.created_at|date:'M j, Y H:i' }}</td>
+                    <td class="table-td text-right"><a class="text-plaza-300 hover:text-plaza-100 font-bold" href="{{ task.get_absolute_url }}">Details</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <div class="px-5 py-4 border-t border-white/10 flex items-center justify-between text-sm text-slate-400">
+        <p>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</p>
+        <div class="flex gap-2">
+            {% if page_obj.has_previous %}<a class="pager-link" href="?page={{ page_obj.previous_page_number }}&status={{ selected_status }}&type={{ selected_type }}&q={{ q }}">Previous</a>{% endif %}
+            {% if page_obj.has_next %}<a class="pager-link" href="?page={{ page_obj.next_page_number }}&status={{ selected_status }}&type={{ selected_type }}&q={{ q }}">Next</a>{% endif %}
+        </div>
+    </div>
+    {% endif %}
+    {% else %}
+    <div class="p-10 text-center">
+        <div class="mx-auto h-14 w-14 rounded-3xl bg-white/5 border border-white/10 flex items-center justify-center text-2xl">☰</div>
+        <h3 class="text-xl font-black mt-4">No tasks yet</h3>
+        <p class="text-slate-400 mt-2 max-w-xl mx-auto">This is expected immediately after Phase 5. As we add website, database, SSL, and backup actions, PlazaPanel will record each action here.</p>
+    </div>
+    {% endif %}
+</div>
+
+<div class="mt-6 panel-card p-6">
+    <p class="text-xs uppercase tracking-[0.25em] text-plaza-400 font-bold">Safety rule</p>
+    <h2 class="text-xl font-black mt-2">No arbitrary commands from the browser</h2>
+    <p class="text-slate-400 leading-7 mt-3">Phase 5 creates the audit layer only. Future phases will call approved action names such as <code class="inline-code">create_website</code>, <code class="inline-code">create_database</code>, <code class="inline-code">issue_ssl</code>, and <code class="inline-code">backup_files</code>. Raw user-entered shell commands must never be executed.</p>
+</div>
+{% endblock %}

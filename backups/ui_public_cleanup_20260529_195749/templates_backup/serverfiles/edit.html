@@ -1,0 +1,150 @@
+{% extends "base/dashboard_base.html" %}
+
+{% block content %}
+<style>
+  .sf-editor-shell {
+    display: grid !important;
+    grid-template-columns: 64px minmax(0, 1fr) !important;
+    width: 100% !important;
+    min-height: 640px !important;
+    max-height: 72vh !important;
+    overflow: hidden !important;
+    border-top: 1px solid rgba(148, 163, 184, 0.18);
+    background: #020617;
+  }
+
+  .sf-line-numbers {
+    height: 72vh !important;
+    min-height: 640px !important;
+    overflow: hidden !important;
+    padding: 16px 12px 16px 0 !important;
+    text-align: right !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace !important;
+    font-size: 14px !important;
+    line-height: 1.55 !important;
+    color: #94a3b8 !important;
+    background: #020617 !important;
+    border-right: 1px solid rgba(148, 163, 184, 0.18) !important;
+    user-select: none !important;
+    white-space: pre !important;
+  }
+
+  .sf-editor {
+    display: block !important;
+    width: 100% !important;
+    height: 72vh !important;
+    min-height: 640px !important;
+    resize: vertical !important;
+    overflow: auto !important;
+    padding: 16px !important;
+    margin: 0 !important;
+    border: 0 !important;
+    outline: 0 !important;
+    background: #020617 !important;
+    color: #e5faff !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace !important;
+    font-size: 14px !important;
+    line-height: 1.55 !important;
+    tab-size: 4 !important;
+    white-space: pre !important;
+  }
+
+  .sf-editor:focus {
+    box-shadow: inset 0 0 0 2px rgba(34, 211, 238, 0.35) !important;
+  }
+</style>
+
+<div class="space-y-6">
+
+  <div class="panel-card p-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div>
+        <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Phase 38.1 · Server File Editor</p>
+        <h1 class="text-3xl font-black text-white mt-2">Edit Server File</h1>
+        <p class="text-slate-300 mt-2">
+          Super-admin editor with backup-before-save protection.
+        </p>
+      </div>
+      <a class="btn-secondary" href="{% url 'serverfiles:browser' %}?path={{ path.parent|urlencode }}">← Back</a>
+    </div>
+  </div>
+
+  <div class="panel-card p-5 border border-red-500/30 bg-red-950/20">
+    <p class="text-red-200 font-bold">Be careful editing server files</p>
+    <p class="text-slate-300 text-sm mt-1">
+      A backup is created before saving where supported. Editing PHP, Nginx, Apache, systemd, or Django settings can affect the live service.
+    </p>
+  </div>
+
+  <div class="panel-card p-5">
+    <p class="text-xs uppercase tracking-[0.2em] text-slate-400 font-bold">File</p>
+    <p class="font-mono text-cyan-200 break-all text-sm mt-1">{{ path }}</p>
+  </div>
+
+  {% include "serverfiles/safety_notice.html" %}
+
+  {% if not editable %}
+    <div class="panel-card p-5 border border-yellow-500/40 bg-yellow-950/20">
+      <p class="text-yellow-200 font-bold">This file is not editable in the browser.</p>
+      <p class="text-slate-300 text-sm mt-1">
+        It may be binary, sensitive, too large, or blocked by the safety rules.
+      </p>
+    </div>
+  {% else %}
+    <form method="post" class="panel-card p-0 overflow-hidden">
+      {% csrf_token %}
+      {{ form.path }}
+
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-white font-black">Line-number editor</h2>
+          <p class="text-slate-400 text-sm">Use Tab for indentation. Save only when you are sure.</p>
+        </div>
+        <div class="flex gap-2">
+          <a class="btn-secondary" href="{% url 'serverfiles:browser' %}?path={{ path.parent|urlencode }}">Cancel</a>
+          <button class="btn-primary" type="submit">Save Changes</button>
+        </div>
+      </div>
+
+      <div class="sf-editor-shell">
+        <div id="lineNumbers" class="sf-line-numbers">1</div><textarea id="serverFileEditor" name="content" class="sf-editor" spellcheck="false">{{ form.content.value|default_if_none:"" }}</textarea>
+      </div>
+    </form>
+  {% endif %}
+
+</div>
+
+<script>
+(function () {
+  const editor = document.getElementById("serverFileEditor");
+  const lines = document.getElementById("lineNumbers");
+  if (!editor || !lines) return;
+
+  function updateLines() {
+    const count = editor.value.split("\n").length || 1;
+    let html = "";
+    for (let i = 1; i <= count; i++) html += i + "<br>";
+    lines.innerHTML = html;
+  }
+
+  editor.addEventListener("input", updateLines);
+
+  editor.addEventListener("scroll", function () {
+    lines.scrollTop = editor.scrollTop;
+  });
+
+  editor.addEventListener("keydown", function (e) {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const start = editor.selectionStart;
+      const end = editor.selectionEnd;
+      editor.value = editor.value.substring(0, start) + "    " + editor.value.substring(end);
+      editor.selectionStart = editor.selectionEnd = start + 4;
+      updateLines();
+    }
+  });
+
+  updateLines();
+})();
+</script>
+{% endblock %}

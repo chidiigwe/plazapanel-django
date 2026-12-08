@@ -1,0 +1,27 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}My Websites · PlazaPanel{% endblock %}
+{% block eyebrow %}Client Portal{% endblock %}
+{% block page_title %}My Websites{% endblock %}
+{% block page_subtitle %}Websites assigned to your managed hosting account.{% endblock %}
+{% block header_actions %}<a class="pp-btn-primary" href="{% url 'clientportal:request_create' %}">+ New Request</a>{% endblock %}
+
+{% block content %}
+<div class="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+    {% for website in websites %}
+    <a href="{% url 'clientportal:website_detail' website.pk %}" class="panel-card p-5 hover:border-cyan-300/30 transition">
+        <p class="text-xs uppercase tracking-[0.18em] text-cyan-200 font-black">Managed Website</p>
+        <h2 class="mt-2 text-xl font-black text-white">{{ website.domain }}</h2>
+        <p class="mt-2 text-sm text-slate-400">{{ website.technical_label }}</p>
+        <div class="mt-4 flex gap-2">
+            <span class="status-badge {{ website.status_class }}">{{ website.status_label }}</span>
+            {% if website.is_provisioned %}<span class="status-badge status-success">Provisioned</span>{% endif %}
+        </div>
+    </a>
+    {% empty %}
+    <div class="panel-card p-8 text-center lg:col-span-2 xl:col-span-3">
+        <p class="text-xl font-black text-white">No websites assigned</p>
+        <p class="mt-2 text-slate-400">Website Plaza staff can assign websites to your account.</p>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

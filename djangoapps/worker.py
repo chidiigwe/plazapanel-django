@@ -19,10 +19,12 @@ from .models import Deployment
 
 ROOT = Path('/srv/plazapanel-apps')
 
+RUNUSER = shutil.which('runuser') or '/usr/sbin/runuser'
+
 
 def run(args, *, user=None, cwd=None, env=None, timeout=900):
     if user:
-        args = ['runuser', '-u', user, '--', *map(str, args)]
+        args = [RUNUSER, '-u', user, '--', *map(str, args)]
     result = subprocess.run(list(map(str, args)), cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
     if result.returncode:
         # Application output can contain credentials: retain only in a root-only log.

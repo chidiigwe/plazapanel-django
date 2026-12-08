@@ -1,10 +1,9 @@
 {% extends 'base/dashboard_base.html' %}
 {% block title %}Files · {{ website.domain }} | PlazaPanel{% endblock %}
-{% block page_title %}File Manager Lite{% endblock %}
-{% block page_subtitle %}Upload, create, edit, and delete safe files inside {{ website.domain }} public_html.{% endblock %}
+{% block page_title %}File Manager{% endblock %}
+{% block page_subtitle %}Browse, upload, edit, zip and extract files inside {{ website.domain }}. Operations run as the site's own system user, confined to the site root.{% endblock %}
 {% block header_actions %}
-<a href="{% url 'websites:deploy' website.pk %}" class="rounded-2xl bg-plaza-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-plaza-400 transition">Deploy ZIP</a>
-<a href="{% url 'websites:file_create' website.pk %}" class="rounded-2xl bg-plaza-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-plaza-400 transition">New File</a>
+<a href="{% url 'websites:file_create' website.pk %}?root={{ fm_root.key }}&path={{ current_path|urlencode }}" class="rounded-2xl bg-plaza-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-plaza-400 transition">New File</a>
 <a href="{{ website.get_absolute_url }}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Website Detail</a>
 {% endblock %}
 {% block content %}
@@ -15,59 +14,162 @@
                 <div>
                     <p class="text-sm text-slate-400">Website</p>
                     <h2 class="text-2xl font-black mt-1">{{ website.domain }}</h2>
-                    <code class="inline-code mt-3 inline-block break-all">{{ website.document_root }}</code>
+                    {% if fm_root %}<code class="inline-code mt-3 inline-block break-all">{{ fm_root.root }}</code>{% endif %}
                 </div>
-                {% if root_exists %}<span class="status-badge status-success">Root exists</span>{% else %}<span class="status-badge status-failed">Root missing</span>{% endif %}
+                {% if fm_root %}<span class="status-badge status-success">User: {{ fm_root.user }}</span>{% endif %}
             </div>
+            {% if roots %}
+            <div class="mt-4 flex flex-wrap gap-2">
+                {% for candidate in roots %}
+                <a class="rounded-xl px-3 py-2 text-sm font-bold {% if candidate.key == fm_root.key %}bg-plaza-500 text-slate-950{% else %}border border-white/10 hover:bg-white/10{% endif %}" href="{% url 'websites:files' website.pk %}?root={{ candidate.key }}">{{ candidate.label }}</a>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% if fm_root.note %}<p class="mt-4 rounded-2xl border border-amber-400/20 bg-amber-400/10 p-4 text-amber-100 text-sm">{{ fm_root.note }}</p>{% endif %}
             {% if manager_error %}<p class="mt-4 rounded-2xl border border-red-400/20 bg-red-400/10 p-4 text-red-100">{{ manager_error }}</p>{% endif %}
+            {% if fm_root %}
+            <nav class="mt-4 text-sm text-slate-300">
+                <a class="font-bold hover:underline" href="{% url 'websites:files' website.pk %}?root={{ fm_root.key }}&path=">/</a>
+                {% for crumb in breadcrumbs %}
+                <span class="text-slate-500">/</span>
+                <a class="font-bold hover:underline" href="{% url 'websites:files' website.pk %}?root={{ fm_root.key }}&path={{ crumb.path|urlencode }}">{{ crumb.label }}</a>
+                {% endfor %}
+            </nav>
+            {% endif %}
         </div>
 
+        {% if fm_root %}
+        <form method="post" action="{% url 'websites:file_zip' website.pk %}">
+        {% csrf_token %}
+        <input type="hidden" name="root" value="{{ fm_root.key }}">
+        <input type="hidden" name="path" value="{{ current_path }}">
         <div class="panel-card overflow-hidden">
             <div class="p-6 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 class="text-xl font-black">Files in public_html</h2>
-                    <p class="text-sm text-slate-400 mt-1">Editable text files can be opened directly. Empty folders can be deleted.</p>
+                    <h2 class="text-xl font-black">Files</h2>
+                    <p class="text-sm text-slate-400 mt-1">Tick items and zip them, or use the per-file actions.</p>
                 </div>
-                <a href="{% url 'websites:file_create' website.pk %}" class="rounded-xl border border-white/10 px-3 py-2 text-sm font-bold hover:bg-white/10">Create file</a>
+                <div class="flex flex-wrap items-center gap-2">
+                    <input type="text" name="archive_name" value="archive.zip" class="form-input" style="max-width: 12rem">
+                    <button class="rounded-xl border border-white/10 px-3 py-2 text-sm font-bold hover:bg-white/10" type="submit">Zip selected</button>
+                </div>
             </div>
-            {% if file_items %}
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">
-                    <thead><tr class="table-head"><th class="table-th">Name</th><th class="table-th">Type</th><th class="table-th">Size</th><th class="table-th">Modified</th><th class="table-th">Actions</th></tr></thead>
+                    <thead><tr class="table-head"><th class="table-th"></th><th class="table-th">Name</th><th class="table-th">Size</th><th class="table-th">Modified</th><th class="table-th">Actions</th></tr></thead>
                     <tbody class="divide-y divide-white/10">
-                        {% for item in file_items %}
+                        {% if parent_path != None %}
                         <tr>
-                            <td class="table-td"><code class="inline-code">{{ item.relative_path }}</code></td>
-                            <td class="table-td">{% if item.is_dir %}Folder{% else %}{{ item.mime_type }}{% endif %}</td>
+                            <td class="table-td"></td>
+                            <td class="table-td"><a class="font-bold hover:underline" href="{% url 'websites:files' website.pk %}?root={{ fm_root.key }}&path={{ parent_path|urlencode }}">.. (up)</a></td>
+                            <td class="table-td">—</td><td class="table-td">—</td><td class="table-td"></td>
+                        </tr>
+                        {% endif %}
+                        {% for item in entries %}
+                        <tr>
+                            <td class="table-td"><input type="checkbox" name="selected" value="{{ item.relative_path }}"></td>
+                            <td class="table-td">
+                                {% if item.is_dir %}
+                                <a class="font-bold hover:underline" href="{% url 'websites:files' website.pk %}?root={{ fm_root.key }}&path={{ item.relative_path|urlencode }}">📁 {{ item.name }}</a>
+                                {% elif item.is_link %}
+                                <span>🔗 {{ item.name }}</span>
+                                {% else %}
+                                <span>📄 {{ item.name }}</span>
+                                {% endif %}
+                            </td>
                             <td class="table-td">{{ item.display_size }}</td>
-                            <td class="table-td">{{ item.modified_at|date:'Y-m-d H:i' }}</td>
+                            <td class="table-td">{{ item.modified_display }}</td>
                             <td class="table-td">
                                 <div class="flex flex-wrap gap-2">
-                                    {% if item.editable %}<a class="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/10" href="{% url 'websites:file_edit' website.pk %}?path={{ item.relative_path|urlencode }}">Edit</a>{% endif %}
-                                    <a class="rounded-xl border border-red-400/20 px-3 py-1.5 text-xs font-bold text-red-100 hover:bg-red-400/10" href="{% url 'websites:file_delete' website.pk %}?path={{ item.relative_path|urlencode }}">Delete</a>
+                                    {% if item.editable %}<a class="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/10" href="{% url 'websites:file_edit' website.pk %}?root={{ fm_root.key }}&file={{ item.relative_path|urlencode }}">Edit</a>{% endif %}
+                                    <a class="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/10" href="{% url 'websites:file_download' website.pk %}?root={{ fm_root.key }}&file={{ item.relative_path|urlencode }}{% if item.is_dir %}&zip=1{% endif %}">Download</a>
+                                    {% if item.archive %}
+                                    <form method="post" action="{% url 'websites:file_extract' website.pk %}" class="inline">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="root" value="{{ fm_root.key }}">
+                                        <input type="hidden" name="path" value="{{ item.relative_path }}">
+                                        <input type="hidden" name="dest_dir" value="{{ current_path }}">
+                                        <button class="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/10" type="submit">Extract here</button>
+                                    </form>
+                                    {% endif %}
+                                    <a class="rounded-xl border border-red-400/20 px-3 py-1.5 text-xs font-bold text-red-100 hover:bg-red-400/10" href="{% url 'websites:file_delete' website.pk %}?root={{ fm_root.key }}&file={{ item.relative_path|urlencode }}">Delete</a>
                                 </div>
+                                <details class="mt-2">
+                                    <summary class="cursor-pointer text-xs font-bold text-slate-400">Rename / copy / move</summary>
+                                    <div class="mt-2 space-y-2">
+                                        <form method="post" action="{% url 'websites:file_rename' website.pk %}" class="flex gap-2">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="root" value="{{ fm_root.key }}">
+                                            <input type="hidden" name="path" value="{{ item.relative_path }}">
+                                            <input type="text" name="new_name" value="{{ item.name }}" class="form-input" style="max-width: 14rem">
+                                            <button class="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/10" type="submit">Rename</button>
+                                        </form>
+                                        <form method="post" action="{% url 'websites:file_copy' website.pk %}" class="flex gap-2">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="root" value="{{ fm_root.key }}">
+                                            <input type="hidden" name="path" value="{{ item.relative_path }}">
+                                            <input type="text" name="dest_dir" value="{{ current_path }}" placeholder="Destination folder (blank = root)" class="form-input" style="max-width: 14rem">
+                                            <button class="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/10" type="submit">Copy to</button>
+                                        </form>
+                                        <form method="post" action="{% url 'websites:file_move' website.pk %}" class="flex gap-2">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="root" value="{{ fm_root.key }}">
+                                            <input type="hidden" name="path" value="{{ item.relative_path }}">
+                                            <input type="text" name="dest_dir" value="{{ current_path }}" placeholder="Destination folder (blank = root)" class="form-input" style="max-width: 14rem">
+                                            <button class="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/10" type="submit">Move to</button>
+                                        </form>
+                                    </div>
+                                </details>
                             </td>
                         </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="table-td text-center text-slate-400 py-8">This folder is empty.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
-            {% else %}
-            <div class="p-10 text-center text-slate-400">No files found yet. Provision the website or upload the first file.</div>
-            {% endif %}
         </div>
+        </form>
+        {% endif %}
     </div>
 
     <aside class="space-y-6">
+        {% if fm_root %}
         <div class="panel-card p-6">
             <h2 class="text-xl font-black">Upload file</h2>
             <form class="mt-4 space-y-4" method="post" enctype="multipart/form-data" action="{% url 'websites:file_upload' website.pk %}">
                 {% csrf_token %}
+                <input type="hidden" name="root" value="{{ fm_root.key }}">
+                <input type="hidden" name="path" value="{{ current_path }}">
                 <div><label class="form-label">File</label>{{ upload_form.uploaded_file }}</div>
-                <div><label class="form-label">Destination path</label>{{ upload_form.destination_path }}<p class="form-help">{{ upload_form.destination_path.help_text }}</p></div>
+                <div><label class="form-label">Destination path</label>{{ upload_form.destination_path }}<p class="form-help">Leave blank to upload into the current folder with the file's own name. Maximum 64 MB.</p></div>
                 <button class="w-full rounded-2xl bg-plaza-500 px-4 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">Upload</button>
             </form>
         </div>
+
+        <div class="panel-card p-6">
+            <h2 class="text-xl font-black">Upload folder</h2>
+            <form class="mt-4 space-y-4" method="post" enctype="multipart/form-data" action="{% url 'websites:file_upload_folder' website.pk %}" data-folder-upload>
+                {% csrf_token %}
+                <input type="hidden" name="root" value="{{ fm_root.key }}">
+                <input type="hidden" name="path" value="{{ current_path }}">
+                <div><label class="form-label">Folder</label><input type="file" name="folder_files" webkitdirectory directory multiple class="form-input"></div>
+                <p class="form-help">The folder's structure is preserved and uploaded into the current folder.</p>
+                <button class="w-full rounded-2xl bg-plaza-500 px-4 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">Upload folder</button>
+            </form>
+        </div>
+
+        <div class="panel-card p-6">
+            <h2 class="text-xl font-black">New folder</h2>
+            <form class="mt-4 space-y-4" method="post" action="{% url 'websites:file_mkdir' website.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="root" value="{{ fm_root.key }}">
+                <input type="hidden" name="path" value="{{ current_path }}">
+                <div><label class="form-label">Folder name</label><input type="text" name="name" class="form-input" placeholder="assets"></div>
+                <button class="w-full rounded-2xl bg-plaza-500 px-4 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">Create folder</button>
+            </form>
+        </div>
+        {% endif %}
 
         <div class="panel-card p-6">
             <h2 class="text-xl font-black">PHP readiness</h2>
@@ -79,11 +181,20 @@
                 {% if php_readiness.error %}<p class="text-red-100">{{ php_readiness.error }}</p>{% endif %}
             </div>
         </div>
-
-        <div class="panel-card p-6 border-amber-300/20">
-            <p class="text-xs uppercase tracking-[0.25em] text-amber-200 font-bold">Safety note</p>
-            <p class="mt-2 text-sm text-slate-400 leading-6">The lite file manager only works inside this website's document root. It blocks hidden paths, parent-directory traversal, and dangerous executable upload extensions.</p>
-        </div>
     </aside>
 </div>
+<script>
+document.querySelectorAll('form[data-folder-upload]').forEach(function (form) {
+    form.addEventListener('submit', function () {
+        var input = form.querySelector('input[name="folder_files"]');
+        Array.prototype.forEach.call(input.files, function (file) {
+            var hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = 'folder_paths';
+            hidden.value = file.webkitRelativePath || file.name;
+            form.appendChild(hidden);
+        });
+    });
+});
+</script>
 {% endblock %}

@@ -1,0 +1,2 @@
+plazapanel ALL=(root) NOPASSWD: /usr/local/bin/plazapanel-fileops
+Defaults!/usr/local/bin/plazapanel-fileops !requiretty

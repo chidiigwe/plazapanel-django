@@ -1,0 +1,542 @@
+#!/usr/bin/env python3
+"""PlazaPanel per-site file-operations helper.
+
+Invoked by the panel web process (user ``plazapanel``) through a narrow
+sudoers rule. The helper starts as root, validates the request against
+strict root-shape rules, then drops privileges to the site's own system
+user before touching any file. The web process is never trusted: the
+site user is derived from the root path (Django app sites) or from the
+root directory's owner (web sites), never taken at face value.
+
+Protocol: one JSON object on stdin, one JSON object on stdout
+(``{"ok": true, ...}`` or ``{"ok": false, "error": "..."}``). The
+``download`` op is the exception: on success it streams raw bytes (or a
+zip) to stdout instead of JSON.
+
+Ops: list, read, write, create, mkdir, upload, upload_tree, rename,
+copy, move, delete, zip, extract.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import pwd
+import re
+import shutil
+import sys
+import tarfile
+import zipfile
+from pathlib import Path
+
+MAX_TEXT_BYTES = 2 * 1024 * 1024
+MAX_UPLOAD_BYTES = 64 * 1024 * 1024
+MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
+MAX_EXTRACT_ENTRIES = 50_000
+MAX_EXTRACT_BYTES = 2 * 1024 * 1024 * 1024
+STAGE_ROOT = '/tmp/plazapanel-fm-stage'
+DJANGO_ROOT_RE = re.compile(r'^/srv/plazapanel-apps/site-(\d+)/(releases/(\d+)|shared)$')
+WEB_ROOT = os.environ.get('PLAZAPANEL_FM_WEB_ROOT', '/var/www/plazapanel')
+JUNK_DIRS = {'.git', '.venv', 'venv', 'env', '__pycache__', 'node_modules'}
+# Pipeline-managed names the file manager must never delete or overwrite.
+PROTECTED_BASENAMES = {'plazapanel_runtime_settings.py', 'environment.json'}
+
+
+class OpError(Exception):
+    pass
+
+
+def fail(message: str) -> 'typing.NoReturn':
+    raise OpError(message)
+
+
+# ---------------------------------------------------------------------------
+# Validation (runs as root, before the privilege drop)
+# ---------------------------------------------------------------------------
+
+def validate_root_and_user(job: dict) -> tuple[Path, str]:
+    root_raw = str(job.get('root') or '')
+    user = str(job.get('user') or '')
+    if not root_raw or not user:
+        fail('root and user are required.')
+    if user in {'root', 'plazapanel'}:
+        fail('Refusing to operate as a privileged user.')
+    try:
+        pwd.getpwnam(user)
+    except KeyError:
+        fail(f'Unknown system user: {user}')
+    match = DJANGO_ROOT_RE.match(root_raw)
+    if match:
+        expected = f'ppapp{match.group(1)}'
+        if user != expected:
+            fail('Site user does not match the app root.')
+    else:
+        root_path = Path(root_raw)
+        web_root = Path(WEB_ROOT).resolve()
+        try:
+            resolved = root_path.resolve()
+        except OSError:
+            fail('Root does not exist.')
+        if resolved != web_root and web_root not in resolved.parents:
+            fail('Root is outside the managed web root.')
+        if not root_path.is_dir():
+            fail('Root does not exist.')
+        owner = pwd.getpwuid(root_path.stat().st_uid).pw_name
+        if owner != user:
+            fail('Site user does not own the site root.')
+    root = Path(root_raw)
+    if not root.is_dir():
+        fail('Root does not exist.')
+    return root, user
+
+
+def drop_privileges(user: str) -> None:
+    entry = pwd.getpwnam(user)
+    os.initgroups(user, entry.pw_gid)
+    os.setgid(entry.pw_gid)
+    os.setuid(entry.pw_uid)
+    os.environ['HOME'] = entry.pw_dir
+    os.environ['USER'] = user
+
+
+# ---------------------------------------------------------------------------
+# Path confinement (runs as the site user)
+# ---------------------------------------------------------------------------
+
+def clean_rel(raw) -> Path:
+    """Validate a root-relative path; return it as a relative Path."""
+    text = str(raw or '').replace('\\', '/')
+    if '\x00' in text:
+        fail('Invalid path.')
+    parts = [p for p in text.split('/') if p not in {'', '.'}]
+    if any(p == '..' for p in parts):
+        fail('Path escapes the site root.')
+    return Path(*parts) if parts else Path('.')
+
+
+def confined(root: Path, rel: Path, *, follow_final: bool = True) -> Path:
+    """Resolve rel under root, refusing symlink escapes.
+
+    Every existing component is checked: if a component is a symlink its
+    target must still be inside root. The final component may be a
+    symlink only when follow_final is set (reads); destructive ops pass
+    follow_final=False and act on the link itself.
+    """
+    root_resolved = root.resolve()
+    current = root_resolved
+    parts = rel.parts
+    for index, part in enumerate(parts):
+        candidate = current / part
+        last = index == len(parts) - 1
+        if candidate.is_symlink():
+            if last and not follow_final:
+                return candidate
+            target = candidate.resolve()
+            if target != root_resolved and root_resolved not in target.parents:
+                fail('Path escapes the site root through a symlink.')
+            current = target
+        else:
+            current = candidate
+    return current
+
+
+def target_path(root: Path, raw, *, follow_final: bool = True) -> Path:
+    rel = clean_rel(raw)
+    if rel == Path('.'):
+        return root.resolve()
+    return confined(root, rel, follow_final=follow_final)
+
+
+def assert_not_protected(root: Path, path: Path) -> None:
+    if path.name in PROTECTED_BASENAMES:
+        fail(f'{path.name} is managed by the panel and cannot be changed here.')
+    # The release venv is pipeline-managed.
+    try:
+        rel = path.resolve().relative_to(root.resolve())
+    except ValueError:
+        rel = Path(path.name)
+    if rel.parts and rel.parts[0] == 'venv':
+        fail('The virtual environment is managed by the deployment pipeline.')
+
+
+def is_text_bytes(data: bytes) -> bool:
+    if b'\x00' in data[:8192]:
+        return False
+    try:
+        data.decode('utf-8')
+        return True
+    except UnicodeDecodeError:
+        return False
+
+
+# ---------------------------------------------------------------------------
+# Ops (all run as the site user)
+# ---------------------------------------------------------------------------
+
+def op_list(root, job):
+    directory = target_path(root, job.get('path', ''))
+    if not directory.is_dir():
+        fail('Not a directory.')
+    entries = []
+    for child in sorted(directory.iterdir(), key=lambda p: p.name.lower()):
+        try:
+            stat = child.lstat()
+        except OSError:
+            continue
+        is_link = child.is_symlink()
+        entries.append({
+            'name': child.name,
+            'is_dir': child.is_dir() and not is_link,
+            'is_link': is_link,
+            'size': 0 if child.is_dir() else stat.st_size,
+            'mtime': int(stat.st_mtime),
+        })
+    return {'entries': entries, 'path': str(job.get('path') or '')}
+
+
+def op_read(root, job):
+    path = target_path(root, job.get('path'), follow_final=True)
+    if not path.is_file():
+        fail('Not a file.')
+    if path.stat().st_size > MAX_TEXT_BYTES:
+        fail('File is too large to edit in the browser (2 MB limit).')
+    data = path.read_bytes()
+    if not is_text_bytes(data):
+        fail('This file is not editable text.')
+    return {'content': data.decode('utf-8')}
+
+
+def op_write(root, job):
+    import base64
+    path = target_path(root, job.get('path'), follow_final=False)
+    assert_not_protected(root, path)
+    if path.is_symlink():
+        fail('Refusing to write through a symlink.')
+    create = bool(job.get('create'))
+    if path.exists() and not create:
+        pass
+    elif not path.exists() and create:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        fail('File already exists.' if path.exists() else 'File does not exist.')
+    data = base64.b64decode(job.get('content_b64') or '')
+    if len(data) > MAX_TEXT_BYTES:
+        fail('Content exceeds the 2 MB editor limit.')
+    if not is_text_bytes(data):
+        fail('Content is not valid text.')
+    path.write_bytes(data)
+    return {'path': str(job.get('path'))}
+
+
+def op_create(root, job):
+    path = target_path(root, job.get('path'), follow_final=False)
+    assert_not_protected(root, path)
+    if path.exists() or path.is_symlink():
+        fail('Already exists.')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.touch()
+    return {'path': str(job.get('path'))}
+
+
+def op_mkdir(root, job):
+    path = target_path(root, job.get('path'), follow_final=False)
+    if path.exists() or path.is_symlink():
+        fail('Already exists.')
+    path.mkdir(parents=True)
+    return {'path': str(job.get('path'))}
+
+
+def _check_staging(path_raw) -> Path:
+    staging = Path(str(path_raw or ''))
+    stage_root = Path(STAGE_ROOT).resolve()
+    resolved = staging.resolve()
+    if resolved != stage_root and stage_root not in resolved.parents:
+        fail('Staging path outside the staging area.')
+    return staging
+
+
+def op_upload(root, job):
+    staging = _check_staging(job.get('staging'))
+    if not staging.is_file():
+        fail('Staged upload not found.')
+    if staging.stat().st_size > MAX_UPLOAD_BYTES:
+        fail('Upload exceeds the 64 MB limit.')
+    dest = target_path(root, job.get('path'), follow_final=False)
+    assert_not_protected(root, dest)
+    if dest.is_symlink():
+        fail('Refusing to overwrite a symlink.')
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(staging, dest)
+    return {'path': str(job.get('path')), 'size': dest.stat().st_size}
+
+
+def op_upload_tree(root, job):
+    staging_dir = _check_staging(job.get('staging_dir'))
+    manifest_path = staging_dir / 'manifest.json'
+    if not manifest_path.is_file():
+        fail('Upload manifest missing.')
+    manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+    copied = 0
+    for item in manifest:
+        staged = staging_dir / str(item['staged'])
+        if not staged.is_file():
+            fail('A staged file is missing; nothing was copied.')
+        if staged.stat().st_size > MAX_UPLOAD_BYTES:
+            fail('A file exceeds the 64 MB limit; nothing was copied.')
+    for item in manifest:
+        staged = staging_dir / str(item['staged'])
+        dest = target_path(root, item['path'], follow_final=False)
+        assert_not_protected(root, dest)
+        if dest.is_symlink():
+            fail('Refusing to overwrite a symlink.')
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(staged, dest)
+        copied += 1
+    return {'copied': copied}
+
+
+def _move_or_copy(root, job, *, copy: bool):
+    source = target_path(root, job.get('path'), follow_final=False)
+    if not source.exists() and not source.is_symlink():
+        fail('Source does not exist.')
+    assert_not_protected(root, source)
+    dest_dir = target_path(root, job.get('dest_dir', ''), follow_final=True)
+    if not dest_dir.is_dir():
+        fail('Destination is not a directory.')
+    dest = dest_dir / source.name
+    if dest.exists() or dest.is_symlink():
+        fail('Destination already exists.')
+    resolved_root = root.resolve()
+    if source.is_dir() and (dest == source or source.resolve() in dest.parents):
+        fail('Cannot move or copy a folder into itself.')
+    if resolved_root not in dest.parents and dest != resolved_root:
+        fail('Destination escapes the site root.')
+    if copy:
+        if source.is_symlink():
+            fail('Symlinks cannot be copied; move the link or copy its target file instead.')
+        if source.is_dir():
+            shutil.copytree(source, dest, symlinks=True)
+        else:
+            shutil.copy2(source, dest)
+    else:
+        shutil.move(str(source), str(dest))
+    return {'dest': dest.name}
+
+
+def op_rename(root, job):
+    source = target_path(root, job.get('path'), follow_final=False)
+    if not source.exists() and not source.is_symlink():
+        fail('Source does not exist.')
+    assert_not_protected(root, source)
+    new_name = str(job.get('new_name') or '').strip()
+    if not new_name or '/' in new_name or '\\' in new_name or new_name in {'.', '..'} or '\x00' in new_name:
+        fail('Invalid new name.')
+    dest = source.parent / new_name
+    if dest.exists() or dest.is_symlink():
+        fail('A file with that name already exists.')
+    source.rename(dest)
+    return {'dest': new_name}
+
+
+def op_delete(root, job):
+    path = target_path(root, job.get('path'), follow_final=False)
+    if path.resolve() == root.resolve():
+        fail('The site root cannot be deleted.')
+    assert_not_protected(root, path)
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
+    else:
+        fail('Path does not exist.')
+    return {'deleted': str(job.get('path'))}
+
+
+def op_zip(root, job):
+    archive_rel = clean_rel(job.get('archive'))
+    archive = confined(root, archive_rel, follow_final=False)
+    assert_not_protected(root, archive)
+    if archive.exists():
+        fail('Archive already exists.')
+    paths = job.get('paths') or []
+    if not paths:
+        fail('Nothing selected.')
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    total = 0
+    with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as z:
+        for raw in paths:
+            source = target_path(root, raw, follow_final=False)
+            if source.is_symlink():
+                fail(f'Refusing to archive a symlink: {raw}')
+            if not source.exists():
+                fail(f'Missing: {raw}')
+            if source.is_dir() and not source.is_symlink():
+                for child in sorted(source.rglob('*')):
+                    if child.is_symlink() or child.is_file():
+                        if child.is_file() and not child.is_symlink():
+                            total += child.stat().st_size
+                            if total > MAX_DOWNLOAD_BYTES:
+                                fail('Selection exceeds the 512 MB archive limit.')
+                        z.write(child, child.relative_to(root.resolve()).as_posix())
+            elif source.is_file():
+                total += source.stat().st_size
+                if total > MAX_DOWNLOAD_BYTES:
+                    fail('Selection exceeds the 512 MB archive limit.')
+                z.write(source, source.relative_to(root.resolve()).as_posix())
+    return {'archive': archive_rel.as_posix(), 'size': archive.stat().st_size}
+
+
+def _extract_zip(root, archive: Path, dest_dir: Path):
+    skipped = 0
+    extracted = 0
+    total = 0
+    with zipfile.ZipFile(archive) as z:
+        infos = z.infolist()
+        if len(infos) > MAX_EXTRACT_ENTRIES:
+            fail('Archive has too many entries.')
+        for info in infos:
+            name = info.filename
+            parts = [p for p in name.replace('\\', '/').split('/') if p not in {'', '.'}]
+            if not parts or any(p == '..' for p in parts) or name.startswith('/'):
+                fail(f'Unsafe entry in archive: {name}')
+            if parts[0] in JUNK_DIRS:
+                skipped += 1
+                continue
+            mode = (info.external_attr >> 16) & 0o170000
+            if mode == 0o120000:
+                fail(f'Archive contains a symlink: {name}')
+            total += info.file_size
+            if total > MAX_EXTRACT_BYTES:
+                fail('Archive expands beyond the 2 GiB limit.')
+            target = confined(dest_dir, Path(*parts), follow_final=False)
+            assert_not_protected(root, target)
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(info) as src, open(target, 'wb') as dst:
+                    shutil.copyfileobj(src, dst, 1024 * 256)
+                extracted += 1
+    return extracted, skipped
+
+
+def _extract_tar(root, archive: Path, dest_dir: Path):
+    skipped = 0
+    extracted = 0
+    total = 0
+    with tarfile.open(archive, 'r:*') as tar:
+        members = tar.getmembers()
+        if len(members) > MAX_EXTRACT_ENTRIES:
+            fail('Archive has too many entries.')
+        for member in members:
+            name = member.name
+            parts = [p for p in name.replace('\\', '/').split('/') if p not in {'', '.'}]
+            if not parts or any(p == '..' for p in parts) or name.startswith('/'):
+                fail(f'Unsafe entry in archive: {name}')
+            if parts[0] in JUNK_DIRS:
+                skipped += 1
+                continue
+            if member.issym() or member.islnk() or member.isdev():
+                fail(f'Archive contains a link or device: {name}')
+            total += member.size if member.isfile() else 0
+            if total > MAX_EXTRACT_BYTES:
+                fail('Archive expands beyond the 2 GiB limit.')
+            target = confined(dest_dir, Path(*parts), follow_final=False)
+            assert_not_protected(root, target)
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+            elif member.isfile():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                source = tar.extractfile(member)
+                with source, open(target, 'wb') as dst:
+                    shutil.copyfileobj(source, dst, 1024 * 256)
+                extracted += 1
+    return extracted, skipped
+
+
+def op_extract(root, job):
+    archive = target_path(root, job.get('path'), follow_final=True)
+    if not archive.is_file():
+        fail('Archive not found.')
+    dest_dir = target_path(root, job.get('dest_dir', ''), follow_final=True)
+    if not dest_dir.is_dir():
+        fail('Destination is not a directory.')
+    lower = archive.name.lower()
+    if lower.endswith('.zip'):
+        extracted, skipped = _extract_zip(root, archive, dest_dir)
+    elif lower.endswith(('.tar', '.tar.gz', '.tgz', '.tar.bz2', '.tbz2', '.tar.xz', '.txz')):
+        extracted, skipped = _extract_tar(root, archive, dest_dir)
+    else:
+        fail('Only .zip and .tar archives can be extracted.')
+    return {'extracted': extracted, 'skipped_junk': skipped}
+
+
+def op_download(root, job):
+    """Stream bytes to stdout; returns None to signal binary mode."""
+    path = target_path(root, job.get('path'), follow_final=True)
+    out = sys.stdout.buffer
+    if path.is_file():
+        if path.stat().st_size > MAX_DOWNLOAD_BYTES:
+            fail('File exceeds the 512 MB download limit.')
+        with open(path, 'rb') as handle:
+            shutil.copyfileobj(handle, out, 1024 * 256)
+        return None
+    if path.is_dir():
+        total = 0
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED, allowZip64=True) as z:
+            for child in sorted(path.rglob('*')):
+                if child.is_file() and not child.is_symlink():
+                    total += child.stat().st_size
+                    if total > MAX_DOWNLOAD_BYTES:
+                        fail('Folder exceeds the 512 MB download limit.')
+                    z.write(child, child.relative_to(path.parent).as_posix())
+        out.write(buffer.getvalue())
+        return None
+    fail('Path does not exist.')
+
+
+OPS = {
+    'list': op_list,
+    'read': op_read,
+    'write': op_write,
+    'create': op_create,
+    'mkdir': op_mkdir,
+    'upload': op_upload,
+    'upload_tree': op_upload_tree,
+    'rename': op_rename,
+    'copy': lambda root, job: _move_or_copy(root, job, copy=True),
+    'move': lambda root, job: _move_or_copy(root, job, copy=False),
+    'delete': op_delete,
+    'zip': op_zip,
+    'extract': op_extract,
+    'download': op_download,
+}
+
+
+def main() -> int:
+    # Errors always go to stderr as JSON; stdout carries only the success
+    # payload (JSON for normal ops, raw bytes for download).
+    try:
+        job = json.load(sys.stdin)
+        op = str(job.get('op') or '')
+        if op not in OPS:
+            fail(f'Unknown operation: {op}')
+        root, user = validate_root_and_user(job)
+        drop_privileges(user)
+        os.chdir(root)
+        result = OPS[op](root, job)
+        if result is not None:
+            sys.stdout.write(json.dumps({'ok': True, **result}))
+        return 0
+    except OpError as exc:
+        sys.stderr.write(json.dumps({'ok': False, 'error': str(exc)}))
+        return 1
+    except Exception as exc:  # noqa: BLE001 - surface a clean error, not a traceback
+        sys.stderr.write(json.dumps({'ok': False, 'error': f'{type(exc).__name__}: {exc}'}))
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -205,22 +205,62 @@
 (function () {
     var MAX_BYTES = {{ max_upload_bytes }};
     var MAX_LABEL = '512 MB';
+    var CONCURRENCY = 3;
+    var STALL_MS = 45000;
+    var REQUEST_TIMEOUT_MS = 15 * 60 * 1000;
+    var MAX_LINES = 300;
+
     function fmt(bytes) { return (bytes / 1048576).toFixed(1) + ' MB'; }
     function supported() { return !!(window.XMLHttpRequest && window.FormData); }
+    function trimSlash(s) { return (s || '').replace(/\/+$/, ''); }
+    function joinDest(current, rel) { return current ? trimSlash(current) + '/' + rel : rel; }
+    function currentPathOf(form) {
+        var input = form.querySelector('input[name="path"]');
+        return input ? input.value : '';
+    }
 
-    function sendForm(url, data, onprogress) {
+    // ------------------------------------------------------------------
+    // INVARIANT (pinned by websites/test_fm_uploads.py):
+    // The progress bar and the headline counters advance ONLY inside
+    // Queue._confirm() and Queue._fail(), which run exclusively from a
+    // completed XHR whose JSON response names the file as stored by the
+    // server. xhr.upload 'progress' events NEVER touch confirmedBytes or
+    // confirmedCount — they only rewrite the in-flight file's line as
+    // "sending". Bytes handed to the network are not upload progress:
+    // an intermediary can accept every byte and still deliver nothing,
+    // which is exactly how a full bar once accompanied zero arrivals.
+    // ------------------------------------------------------------------
+
+    function sendOne(url, data, onsend) {
         return new Promise(function (resolve) {
             var xhr = new XMLHttpRequest();
             xhr.open('POST', url, true);
-            xhr.upload.addEventListener('progress', function (e) { if (onprogress) onprogress(e); });
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+            xhr.timeout = REQUEST_TIMEOUT_MS;
+            xhr.upload.addEventListener('progress', function (e) { if (onsend) onsend(e.loaded || 0); });
             xhr.addEventListener('load', function () {
-                resolve({ ok: xhr.status >= 200 && xhr.status < 400, status: xhr.status, url: xhr.responseURL || url });
+                var parsed = null;
+                try { parsed = JSON.parse(xhr.responseText); } catch (err) { /* legacy non-JSON reply */ }
+                if (parsed && (parsed.uploaded || parsed.errors)) {
+                    var ok = (parsed.uploaded || []).length > 0;
+                    var error = null;
+                    if (!ok) {
+                        var errs = parsed.errors || [];
+                        error = errs.length ? (errs[0].error || 'the server did not store the file') : 'the server did not store the file';
+                    }
+                    resolve({ ok: ok, status: xhr.status, error: error });
+                } else {
+                    var good = xhr.status >= 200 && xhr.status < 400;
+                    resolve({ ok: good, status: xhr.status, error: good ? null : 'server returned ' + xhr.status });
+                }
             });
-            xhr.addEventListener('error', function () { resolve({ ok: false, status: 0, url: url }); });
-            xhr.addEventListener('abort', function () { resolve({ ok: false, status: 0, url: url }); });
+            xhr.addEventListener('error', function () { resolve({ ok: false, status: 0, error: 'connection dropped' }); });
+            xhr.addEventListener('abort', function () { resolve({ ok: false, status: 0, error: 'upload aborted' }); });
+            xhr.addEventListener('timeout', function () { resolve({ ok: false, status: 0, error: 'timed out — the server never answered' }); });
             xhr.send(data);
         });
     }
+
     function baseData(form) {
         var data = new FormData();
         ['csrfmiddlewaretoken', 'root', 'path'].forEach(function (field) {
@@ -238,16 +278,134 @@
             button: form.querySelector('button[type="submit"]')
         };
     }
-    function makeLine(list, name) {
-        var li = document.createElement('li');
-        li.textContent = name + ' \u2014 queued';
-        if (list) list.appendChild(li);
-        return li;
-    }
-    function refusedText(name) { return name + ' \u2014 refused: larger than the ' + MAX_LABEL + ' per-file limit'; }
-    function failedText(name, res) { return name + ' \u2014 failed' + (res.status ? ' (server returned ' + res.status + ')' : ' (connection dropped)'); }
+    function refusedText(name) { return name + ' — refused: larger than the ' + MAX_LABEL + ' per-file limit (not sent)'; }
 
-    // ---------- Upload file form: multi-file queue, per-file progress ----------
+    // One queue for every source (file picker, folder picker, drag-and-drop).
+    // Producers feed it file by file as files become available; CONCURRENCY
+    // workers upload each file as its OWN request to the single-file
+    // endpoint, so no request ever carries more than one file, no folder
+    // can exceed a per-request limit, and every file is confirmed (or
+    // failed) by the server individually before the bar moves.
+    function Queue(ui, url, form) {
+        this.ui = ui; this.url = url; this.form = form;
+        this.pending = []; this.active = 0;
+        this.scanning = true; this.finished = false;
+        this.foundCount = 0; this.foundBytes = 0;
+        this.confirmedCount = 0; this.confirmedBytes = 0;
+        this.failedCount = 0; this.refusedCount = 0;
+        this.lastProgressAt = 0; this.stalled = false; this.lineCount = 0;
+        if (ui.box) ui.box.classList.remove('hidden');
+        if (ui.button) ui.button.disabled = true;
+        var self = this;
+        this.watchdog = setInterval(function () { self._watch(); }, 1000);
+        this._render();
+    }
+    Queue.prototype._line = function (text, keep) {
+        var list = this.ui.list; if (!list) return null;
+        var li = document.createElement('li');
+        li.textContent = text;
+        if (keep) li.setAttribute('data-keep', '1');
+        list.appendChild(li);
+        this.lineCount++;
+        if (this.lineCount > MAX_LINES) {
+            var kids = list.children;
+            for (var i = 0; i < kids.length; i++) {
+                if (!kids[i].getAttribute('data-keep')) { list.removeChild(kids[i]); this.lineCount--; break; }
+            }
+        }
+        return li;
+    };
+    Queue.prototype.add = function (file, rel, destination) {
+        this.foundCount++; this.foundBytes += file.size;
+        if (file.size > MAX_BYTES) {
+            this.refusedCount++;
+            this._line(refusedText(rel), true);
+            this._render(); this._maybeFinish();
+            return;
+        }
+        this.pending.push({ file: file, rel: rel, destination: destination, line: null });
+        this._render(); this._pump();
+    };
+    Queue.prototype.noteScanError = function (rel, message) {
+        this.failedCount++;
+        this._line(rel + ' — could not be read: ' + message, true);
+        this._render(); this._maybeFinish();
+    };
+    Queue.prototype.endScan = function () {
+        this.scanning = false;
+        this._render(); this._maybeFinish();
+    };
+    Queue.prototype._pump = function () {
+        var self = this;
+        while (this.active < CONCURRENCY && this.pending.length) {
+            (function (item) {
+                self.active++;
+                item.line = self._line(item.rel + ' — sending…');
+                var data = baseData(self.form);
+                if (item.destination) data.append('destination_path', item.destination);
+                data.append('uploaded_file', item.file);
+                self.lastProgressAt = Date.now();
+                sendOne(self.url, data, function (loaded) {
+                    self.lastProgressAt = Date.now();
+                    if (item.line) item.line.textContent = item.rel + ' — sending: ' + fmt(loaded) + ' of ' + fmt(item.file.size) + ' handed to the network, waiting for the server to confirm';
+                }).then(function (res) {
+                    self.active--;
+                    if (res.ok) self._confirm(item); else self._fail(item, res);
+                    self._pump(); self._maybeFinish();
+                });
+            })(this.pending.shift());
+        }
+    };
+    Queue.prototype._confirm = function (item) {
+        // The ONLY place confirmed progress advances (see invariant above).
+        this.confirmedCount++; this.confirmedBytes += item.file.size;
+        if (item.line) item.line.textContent = item.rel + ' — done, stored on the server';
+        this._render();
+    };
+    Queue.prototype._fail = function (item, res) {
+        this.failedCount++;
+        var msg = res.error || ('server returned ' + res.status);
+        if (item.line) { item.line.textContent = item.rel + ' — failed: ' + msg; item.line.setAttribute('data-keep', '1'); }
+        this._render();
+    };
+    Queue.prototype._watch = function () {
+        if (this.finished) return;
+        var stalledNow = this.active > 0 && this.lastProgressAt > 0 && (Date.now() - this.lastProgressAt > STALL_MS);
+        if (stalledNow !== this.stalled) { this.stalled = stalledNow; this._render(); }
+        else if (this.stalled) this._render();
+    };
+    Queue.prototype._render = function () {
+        var ui = this.ui; if (!ui.status) return;
+        if (ui.bar) {
+            var pct = this.foundBytes > 0 ? (this.confirmedBytes * 100 / this.foundBytes) : 0;
+            ui.bar.style.width = pct + '%';
+        }
+        var parts = [];
+        if (this.scanning) parts.push('Scanning… ' + this.foundCount + ' files found so far (' + fmt(this.foundBytes) + ')');
+        parts.push('Confirmed on the server: ' + this.confirmedCount + ' of ' + this.foundCount + ' files (' + fmt(this.confirmedBytes) + ' of ' + fmt(this.foundBytes) + ')');
+        if (this.active) parts.push(this.active + ' sending');
+        if (this.failedCount) parts.push(this.failedCount + ' failed');
+        if (this.refusedCount) parts.push(this.refusedCount + ' refused');
+        var text = parts.join(' · ');
+        if (this.stalled) text += ' — STALL WARNING: no data has moved for ' + Math.round((Date.now() - this.lastProgressAt) / 1000) + 's. The connection or an intermediary may be holding the upload; a file only counts when the server confirms it.';
+        ui.status.textContent = text;
+    };
+    Queue.prototype._maybeFinish = function () {
+        if (this.finished || this.scanning || this.active > 0 || this.pending.length) return;
+        if (this.foundCount === 0 && this.failedCount === 0) return;
+        this.finished = true;
+        clearInterval(this.watchdog);
+        var bad = this.failedCount + this.refusedCount;
+        if (this.confirmedCount > 0) {
+            this.ui.status.textContent = 'Finished: ' + this.confirmedCount + ' uploaded and confirmed on the server' + (bad ? ', ' + bad + ' not uploaded' : '') + '. Loading the updated file list…';
+            setTimeout(function () { window.location.href = window.location.href; }, 700);
+        } else {
+            this.ui.status.textContent = 'Finished — nothing was accepted by the server. See the list above and try again.';
+            if (this.ui.button) this.ui.button.disabled = false;
+        }
+    };
+
+    // ---------- Upload file form: multi-select, per-file queue ----------
     var filesForm = document.querySelector('form[data-fm-upload="files"]');
     if (filesForm) {
         filesForm.addEventListener('submit', function (event) {
@@ -255,56 +413,19 @@
             var files = input && input.files ? Array.prototype.slice.call(input.files) : [];
             if (!files.length || !supported()) return; // native submit; the server validates
             event.preventDefault();
-            var ui = uiFor(filesForm);
-            if (ui.box) ui.box.classList.remove('hidden');
-            if (ui.button) ui.button.disabled = true;
             var destInput = filesForm.querySelector('input[name="destination_path"]');
-            var accepted = [], refused = 0, total = 0, lines = {};
+            var rawDest = destInput ? destInput.value.trim() : '';
+            var q = new Queue(uiFor(filesForm), filesForm.action, filesForm);
             files.forEach(function (file) {
-                var li = makeLine(ui.list, file.name);
-                lines[file.name + ':' + file.size] = li;
-                if (file.size > MAX_BYTES) { li.textContent = refusedText(file.name); refused++; }
-                else { accepted.push(file); total += file.size; }
+                var dest = '';
+                if (rawDest) dest = files.length === 1 ? rawDest : trimSlash(rawDest) + '/' + file.name;
+                q.add(file, file.name, dest);
             });
-            if (!accepted.length) {
-                if (ui.status) ui.status.textContent = 'Nothing to upload \u2014 every selected file exceeds the ' + MAX_LABEL + ' per-file limit.';
-                if (ui.button) ui.button.disabled = false;
-                return;
-            }
-            var doneBytes = 0, doneCount = 0, failures = 0, lastURL = null;
-            (function next(index) {
-                if (index >= accepted.length) {
-                    if (doneCount > 0) {
-                        if (ui.status) ui.status.textContent = failures + refused > 0
-                            ? 'Finished: ' + doneCount + ' uploaded, ' + (failures + refused) + ' not uploaded. Loading the updated file list\u2026'
-                            : 'Upload complete \u2014 loading the updated file list\u2026';
-                        window.location.href = lastURL || window.location.href;
-                    } else {
-                        if (ui.status) ui.status.textContent = 'Upload failed \u2014 no file was accepted. See the list above and try again.';
-                        if (ui.button) ui.button.disabled = false;
-                    }
-                    return;
-                }
-                var file = accepted[index];
-                var li = lines[file.name + ':' + file.size];
-                var data = baseData(filesForm);
-                if (destInput) data.append('destination_path', destInput.value);
-                data.append('uploaded_file', file);
-                sendForm(filesForm.action, data, function (e) {
-                    var loaded = doneBytes + (e.loaded || 0);
-                    if (ui.bar && total > 0) ui.bar.style.width = (loaded * 100 / total) + '%';
-                    li.textContent = file.name + ' \u2014 uploading ' + fmt(e.loaded || 0) + ' of ' + fmt(file.size);
-                    if (ui.status) ui.status.textContent = 'Uploading file ' + (index + 1) + ' of ' + accepted.length + ' \u2014 ' + file.name;
-                }).then(function (res) {
-                    if (res.ok) { doneBytes += file.size; doneCount++; lastURL = res.url; li.textContent = file.name + ' \u2014 done'; }
-                    else { failures++; li.textContent = failedText(file.name, res); }
-                    next(index + 1);
-                });
-            })(0);
+            q.endScan();
         });
     }
 
-    // ---------- Upload folder form: one folder per pick, progress, stays in place ----------
+    // ---------- Upload folder form: per-file queue, structure preserved ----------
     var folderForm = document.querySelector('form[data-fm-upload="folder"]');
     if (folderForm) {
         folderForm.addEventListener('submit', function (event) {
@@ -323,78 +444,32 @@
                 return;
             }
             event.preventDefault();
-            var ui = uiFor(folderForm);
-            if (ui.box) ui.box.classList.remove('hidden');
-            if (ui.button) ui.button.disabled = true;
-            var data = baseData(folderForm);
-            var kept = 0, total = 0;
+            var currentPath = currentPathOf(folderForm);
+            var q = new Queue(uiFor(folderForm), filesForm ? filesForm.action : folderForm.action, folderForm);
             files.forEach(function (file) {
                 var rel = file.webkitRelativePath || file.name;
-                var li = makeLine(ui.list, rel);
-                if (file.size > MAX_BYTES) { li.textContent = refusedText(rel); return; }
-                data.append('folder_files', file);
-                data.append('folder_paths', rel);
-                kept++; total += file.size;
+                q.add(file, rel, joinDest(currentPath, rel));
             });
-            if (!kept) {
-                if (ui.status) ui.status.textContent = 'Nothing to upload \u2014 every file in the folder exceeds the ' + MAX_LABEL + ' per-file limit.';
-                if (ui.button) ui.button.disabled = false;
-                return;
-            }
-            if (ui.status) ui.status.textContent = 'Uploading folder \u2014 ' + kept + ' file' + (kept === 1 ? '' : 's') + ', ' + fmt(total) + '\u2026';
-            sendForm(folderForm.action, data, function (e) {
-                if (ui.bar && e.lengthComputable && e.total) ui.bar.style.width = (e.loaded * 100 / e.total) + '%';
-                if (ui.status) ui.status.textContent = 'Uploading folder \u2014 ' + fmt(e.loaded || 0) + ' of ' + fmt(e.total || total);
-            }).then(function (res) {
-                if (res.ok) {
-                    if (ui.bar) ui.bar.style.width = '100%';
-                    if (ui.status) ui.status.textContent = 'Folder uploaded \u2014 loading the updated file list\u2026';
-                    window.location.href = res.url;
-                } else {
-                    if (ui.status) ui.status.textContent = 'Folder upload failed' + (res.status ? ' \u2014 the server returned ' + res.status : ' \u2014 the connection dropped') + '. Nothing was copied; try again.';
-                    if (ui.button) ui.button.disabled = false;
-                }
-            });
+            q.endScan();
         });
     }
 
-    // ---------- Drag and drop: files AND folders, structure preserved ----------
+    // ---------- Drag and drop: files AND folders, streamed into the queue ----------
     var dz = document.getElementById('fm-dropzone');
     var dropUI = document.getElementById('fm-drop-ui');
-    if (dz && dropUI && filesForm && folderForm) {
-        function dropBar() { return dropUI.querySelector('[data-drop-bar]'); }
-        function dropStatus() { return dropUI.querySelector('[data-drop-status]'); }
-        function dropLine(name) { return makeLine(dropUI.querySelector('[data-drop-files]'), name); }
+    if (dz && dropUI && filesForm) {
+        function dropUIAdapter() {
+            return {
+                box: dropUI,
+                bar: dropUI.querySelector('[data-drop-bar]'),
+                status: dropUI.querySelector('[data-drop-status]'),
+                list: dropUI.querySelector('[data-drop-files]'),
+                button: null
+            };
+        }
         function unsupportedNote() {
             dropUI.classList.remove('hidden');
-            dropStatus().textContent = 'Drag-and-drop upload is not supported in this browser \u2014 please use the upload forms.';
-        }
-        function readEntries(reader) {
-            return new Promise(function (resolve, reject) {
-                var all = [];
-                (function pump() {
-                    reader.readEntries(function (batch) {
-                        if (!batch.length) { resolve(all); return; }
-                        all = all.concat(Array.prototype.slice.call(batch));
-                        pump();
-                    }, reject);
-                })();
-            });
-        }
-        function traverse(entry, base, out) {
-            if (entry.isFile) {
-                return new Promise(function (resolve) {
-                    entry.file(function (file) { out.push({ file: file, rel: base + entry.name }); resolve(); });
-                });
-            }
-            if (entry.isDirectory) {
-                return readEntries(entry.createReader()).then(function (children) {
-                    return children.reduce(function (chain, child) {
-                        return chain.then(function () { return traverse(child, base + entry.name + '/', out); });
-                    }, Promise.resolve());
-                });
-            }
-            return Promise.resolve();
+            dropUI.querySelector('[data-drop-status]').textContent = 'Drag-and-drop upload is not supported in this browser — please use the upload forms.';
         }
         ['dragenter', 'dragover'].forEach(function (evt) {
             dz.addEventListener(evt, function (e) {
@@ -413,6 +488,8 @@
         dz.addEventListener('drop', function (e) {
             var dt = e.dataTransfer;
             if (!dt) return;
+            if (!supported()) { unsupportedNote(); return; }
+            var currentPath = currentPathOf(filesForm);
             var entries = [];
             if (dt.items) {
                 Array.prototype.forEach.call(dt.items, function (item) {
@@ -422,95 +499,56 @@
                     }
                 });
             }
-            if (entries.length) {
-                if (!supported()) { unsupportedNote(); return; }
-                var collected = [];
-                entries.reduce(function (chain, entry) {
-                    return chain.then(function () { return traverse(entry, '', collected); });
-                }, Promise.resolve()).then(function () { handleDrop(collected); });
-            } else if (dt.files && dt.files.length) {
-                if (!supported()) { unsupportedNote(); return; }
-                handleDrop(Array.prototype.map.call(dt.files, function (f) { return { file: f, rel: f.name }; }));
+            if (!entries.length) {
+                if (dt.files && dt.files.length) {
+                    var qf = new Queue(dropUIAdapter(), filesForm.action, filesForm);
+                    Array.prototype.forEach.call(dt.files, function (f) { qf.add(f, f.name, joinDest(currentPath, f.name)); });
+                    qf.endScan();
+                }
+                return;
             }
+            var q = new Queue(dropUIAdapter(), filesForm.action, filesForm);
+            var inFlight = 0;
+            function maybeEnd() { if (inFlight === 0) q.endScan(); }
+            function errText(err) { return (err && err.message) ? err.message : 'the browser could not read this item'; }
+            function traverse(entry, base) {
+                inFlight++;
+                try {
+                    if (entry.isFile) {
+                        entry.file(function (file) {
+                            inFlight--;
+                            var rel = base + entry.name;
+                            q.add(file, rel, joinDest(currentPath, rel));
+                            maybeEnd();
+                        }, function (err) {
+                            inFlight--;
+                            q.noteScanError(base + entry.name, errText(err));
+                            maybeEnd();
+                        });
+                    } else if (entry.isDirectory) {
+                        var reader = entry.createReader();
+                        (function pump() {
+                            reader.readEntries(function (batch) {
+                                if (!batch.length) { inFlight--; maybeEnd(); return; }
+                                Array.prototype.forEach.call(batch, function (child) { traverse(child, base + entry.name + '/'); });
+                                pump();
+                            }, function (err) {
+                                inFlight--;
+                                q.noteScanError(base + entry.name + '/', errText(err));
+                                maybeEnd();
+                            });
+                        })();
+                    } else {
+                        inFlight--; maybeEnd();
+                    }
+                } catch (err) {
+                    inFlight--;
+                    q.noteScanError(base + entry.name, errText(err));
+                    maybeEnd();
+                }
+            }
+            entries.forEach(function (entry) { traverse(entry, ''); });
         });
-
-        function handleDrop(items) {
-            dropUI.classList.remove('hidden');
-            var loose = [], folders = {}, order = [];
-            items.forEach(function (item) {
-                var slash = item.rel.indexOf('/');
-                if (slash === -1) loose.push(item);
-                else {
-                    var top = item.rel.slice(0, slash);
-                    if (!folders[top]) { folders[top] = []; order.push(top); }
-                    folders[top].push(item);
-                }
-            });
-            var batches = [];
-            loose.forEach(function (item) { batches.push({ kind: 'file', items: [item] }); });
-            order.forEach(function (top) { batches.push({ kind: 'folder', label: top, items: folders[top] }); });
-            var totalBytes = 0;
-            batches.forEach(function (b) { b.items.forEach(function (i) { totalBytes += i.file.size; }); });
-            var doneBytes = 0, lastURL = null, anyOk = false;
-            batches.reduce(function (chain, batch) {
-                return chain.then(function () { return runBatch(batch); });
-            }, Promise.resolve()).then(function () {
-                if (anyOk) {
-                    dropStatus().textContent = 'Drop upload finished \u2014 loading the updated file list\u2026';
-                    window.location.href = lastURL || window.location.href;
-                } else {
-                    dropStatus().textContent = 'Drop upload finished \u2014 nothing was accepted. See the list above.';
-                }
-            });
-
-            function runBatch(batch) {
-                if (batch.kind === 'file') {
-                    var item = batch.items[0];
-                    var li = dropLine(item.rel);
-                    if (item.file.size > MAX_BYTES) {
-                        li.textContent = refusedText(item.rel);
-                        doneBytes += item.file.size;
-                        return Promise.resolve();
-                    }
-                    var data = baseData(filesForm);
-                    data.append('uploaded_file', item.file);
-                    return sendForm(filesForm.action, data, function (e) {
-                        var bar = dropBar();
-                        if (bar && totalBytes > 0) bar.style.width = ((doneBytes + (e.loaded || 0)) * 100 / totalBytes) + '%';
-                        li.textContent = item.rel + ' \u2014 uploading ' + fmt(e.loaded || 0) + ' of ' + fmt(item.file.size);
-                        dropStatus().textContent = 'Uploading dropped items\u2026';
-                    }).then(function (res) {
-                        doneBytes += item.file.size;
-                        if (res.ok) { anyOk = true; lastURL = res.url; li.textContent = item.rel + ' \u2014 done'; }
-                        else li.textContent = failedText(item.rel, res);
-                    });
-                }
-                var head = dropLine(batch.label + '/ (' + batch.items.length + ' files)');
-                var data2 = baseData(folderForm);
-                var kept = 0, batchBytes = 0;
-                batch.items.forEach(function (item) {
-                    if (item.file.size > MAX_BYTES) {
-                        dropLine(item.rel).textContent = refusedText(item.rel);
-                        doneBytes += item.file.size;
-                        return;
-                    }
-                    data2.append('folder_files', item.file);
-                    data2.append('folder_paths', item.rel);
-                    kept++; batchBytes += item.file.size;
-                });
-                if (!kept) return Promise.resolve();
-                head.textContent = batch.label + '/ \u2014 uploading ' + kept + ' files, ' + fmt(batchBytes);
-                return sendForm(folderForm.action, data2, function (e) {
-                    var bar = dropBar();
-                    if (bar && totalBytes > 0) bar.style.width = ((doneBytes + (e.loaded || 0)) * 100 / totalBytes) + '%';
-                    dropStatus().textContent = 'Uploading folder ' + batch.label + ' \u2014 ' + fmt(e.loaded || 0) + ' of ' + fmt(e.total || batchBytes);
-                }).then(function (res) {
-                    doneBytes += batchBytes;
-                    if (res.ok) { anyOk = true; lastURL = res.url; head.textContent = batch.label + '/ \u2014 done (' + kept + ' files)'; }
-                    else head.textContent = failedText(batch.label + '/', res);
-                });
-            }
-        }
     }
 })();
 </script>

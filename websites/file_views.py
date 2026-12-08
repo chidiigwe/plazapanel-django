@@ -13,7 +13,7 @@ from urllib.parse import quote
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -140,9 +140,30 @@ def fm_browse(request, pk):
 def fm_upload(request, pk):
     website, fm_root, current = _setup(request, pk)
     files = request.FILES.getlist('uploaded_file')
+    xhr = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+    results = []
+
+    def _respond():
+        # XHR callers (the file-manager upload queue) get a machine-readable
+        # per-file verdict: a file counts as uploaded ONLY when it appears in
+        # "uploaded", which happens exclusively after the root helper has
+        # stored it. Native form posts keep the messages + redirect flow.
+        if xhr:
+            return JsonResponse({
+                'uploaded': [r['name'] for r in results if r['ok']],
+                'errors': [
+                    {'name': r['name'], 'error': r['error']}
+                    for r in results if not r['ok']
+                ],
+                'results': results,
+            })
+        return None
+
     if not files:
         messages.error(request, 'Choose a file to upload.')
-        return redirect(_browse_url(website, fm_root, current))
+        results.append({'name': '', 'ok': False, 'size': None,
+                        'error': 'Choose a file to upload.'})
+        return _respond() or redirect(_browse_url(website, fm_root, current))
     destination = (request.POST.get('destination_path') or '').strip()
     uploaded_labels = []
     last_parent = current
@@ -153,6 +174,10 @@ def fm_upload(request, pk):
                 request,
                 f'{name} is larger than the 512 MB per-file limit and was not uploaded.',
             )
+            results.append({
+                'name': name, 'ok': False, 'size': None,
+                'error': 'larger than the 512 MB per-file limit',
+            })
             continue
         if destination and len(files) == 1:
             dest_rel = destination
@@ -167,8 +192,12 @@ def fm_upload(request, pk):
             result = run_op(fm_root, 'upload', staging=str(staging), path=dest_rel)
         except FileManagerError as exc:
             messages.error(request, f'{name}: {exc}')
+            results.append({'name': dest_rel, 'ok': False, 'size': None,
+                            'error': str(exc)})
         else:
             uploaded_labels.append((dest_rel, result.get('size', 0)))
+            results.append({'name': dest_rel, 'ok': True,
+                            'size': result.get('size', 0), 'error': None})
             last_parent = _parent(dest_rel)
         finally:
             if staging is not None:
@@ -181,7 +210,7 @@ def fm_upload(request, pk):
         messages.success(
             request, f'Uploaded {len(uploaded_labels)} files: {names}.'
         )
-    return redirect(_browse_url(website, fm_root, last_parent))
+    return _respond() or redirect(_browse_url(website, fm_root, last_parent))
 
 
 @login_required

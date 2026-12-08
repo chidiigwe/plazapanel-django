@@ -20,16 +20,14 @@ class FMRootResolutionTests(TestCase):
     def test_django_pipeline_site_roots(self):
         site_pk = 4242
         base = Path(f'/tmp/fm-test-apps/site-{site_pk}')
-        (base / 'releases' / '7').mkdir(parents=True)
-        (base / 'shared').mkdir(parents=True)
-        (base / 'current').symlink_to(base / 'releases' / '7')
+        (base / 'releases' / '7').mkdir(parents=True, exist_ok=True)
+        (base / 'shared').mkdir(parents=True, exist_ok=True)
+        if not (base / 'current').is_symlink():
+            (base / 'current').symlink_to(base / 'releases' / '7')
         website = Website(pk=site_pk, domain='x.example', runtime='python',
                           app_template='django')
-        try:
-            with mock.patch.object(fileops, 'APPS_ROOT', Path('/tmp/fm-test-apps')):
-                roots = fileops.fm_roots(website)
-        finally:
-            os.unlink(base / 'current')
+        with mock.patch.object(fileops, 'APPS_ROOT', Path('/tmp/fm-test-apps')):
+            roots = fileops.fm_roots(website)
         keys = [r.key for r in roots]
         self.assertEqual(keys, ['release', 'shared'])
         self.assertTrue(all(r.user == f'ppapp{site_pk}' for r in roots))

@@ -30,6 +30,39 @@ class ArchiveTests(SimpleTestCase):
             root = extract_package(package({'project/manage.py': '', 'project/requirements.txt': 'Django'}), Path(directory) / 'release')
             self.assertEqual(root.name, 'project')
 
+    def test_skips_virtualenv_caches_and_vcs(self):
+        entries = {
+            'project/manage.py': '',
+            'project/requirements.txt': 'Django',
+            'project/venv/lib/python3.12/site-packages/junk.py': 'x',
+            'project/.venv/pyvenv.cfg': 'x',
+            'project/__pycache__/mod.cpython-312.pyc': 'x',
+            'project/.git/config': 'x',
+            'project/app/__pycache__/views.cpython-312.pyc': 'x',
+        }
+        report = []
+        with tempfile.TemporaryDirectory() as directory:
+            root = extract_package(package(entries), Path(directory) / 'release', report=report)
+            self.assertEqual(root.name, 'project')
+            self.assertFalse((root / 'venv').exists())
+            self.assertFalse((root / '.git').exists())
+            self.assertTrue(any('Skipped' in line for line in report))
+
+    def test_size_limit_counts_only_extracted_entries(self):
+        entries = {'manage.py': '', 'requirements.txt': 'Django'}
+        entries.update({f'venv/pkg/mod{i}.py': 'x' for i in range(50)})
+        with tempfile.TemporaryDirectory() as directory:
+            # 52 real+dir entries would pass anyway; junk must not count.
+            root = extract_package(package(entries), Path(directory) / 'release')
+            self.assertEqual(root.name, 'release')
+        entries = {f'app/mod{i}.py': 'x' for i in range(10)}
+        entries.update({'manage.py': '', 'requirements.txt': 'Django'})
+        with tempfile.TemporaryDirectory() as directory:
+            with patch('djangoapps.archives.MAX_ENTRIES', 5):
+                with self.assertRaises(DeployError) as caught:
+                    extract_package(package(entries), Path(directory) / 'release')
+            self.assertIn('too large to deploy', str(caught.exception))
+
     def test_rejects_traversal_absolute_secret_and_symlink(self):
         for name in ['../outside', '/outside', 'a/../../outside', 'a\\outside', '.env', 'project/.env.production', 'db.sqlite3']:
             with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:

@@ -124,7 +124,10 @@ def execute(job):
     run(['chmod', '-R', 'u=rwX,g=rX,o=', base / 'shared'])
     folder = Path(settings.PLAZAPANEL_DJANGO_QUEUE) / str(job.pk)
     release = base / 'releases' / str(job.pk)
-    source = extract_package(folder / 'package.zip', release)
+    report = []
+    source = extract_package(folder / 'package.zip', release, report=report)
+    for line in report:
+        record(job, line)
     record(job, 'ZIP validated and extracted into a new private release.')
     env_path = base / 'shared' / 'environment.json'
     environment = json.loads(env_path.read_text()) if env_path.exists() else {}

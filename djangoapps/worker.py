@@ -1,5 +1,6 @@
 """Local hosting executor. Web requests queue work; only the system worker provisions."""
 import fcntl
+import hashlib
 import json
 import os
 import pwd
@@ -12,8 +13,10 @@ import urllib.request
 from pathlib import Path
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
-from .archives import DeployError, extract_package
+from websites.models import Website
+from .archives import DeployError, copy_staged_tree, extract_package
 from .forms import MODULE, parse_environment
 from .models import Deployment
 
@@ -66,6 +69,99 @@ def healthcheck(socket, domain):
     raise DeployError('Application health check failed: / must return HTTP 200–399. Previous release will be restored where available.')
 
 
+def provision_site_base(site):
+    """Create the site's root, per-site user and working directories.
+
+    Runs when a website is created (via the queue sweep in process_queue)
+    so the owner can stage files with the file manager before the first
+    deploy, and again at deploy time. Idempotent. The recursive ownership
+    pass runs only when the base is first created; later runs are cheap
+    top-level touch-ups, so a redeploy no longer walks the whole shared
+    tree (database, media and all) just to start.
+    """
+    base, user, _service = paths(site)
+    fresh = not base.is_dir()
+    try:
+        pwd.getpwnam(user)
+    except KeyError:
+        run(['useradd', '--system', '--user-group', '--home-dir', str(base), '--shell', '/usr/sbin/nologin', user])
+    base.mkdir(parents=True, exist_ok=True)
+    base.chmod(0o755)
+    for directory in ['releases', 'shared', 'shared/static', 'shared/media', 'shared/data', 'staging', 'venvs']:
+        (base / directory).mkdir(parents=True, exist_ok=True)
+    if fresh:
+        run(['chown', '-R', f'{user}:{user}', base / 'shared', base / 'staging'])
+        run(['chmod', '-R', 'u=rwX,g=rX,o=', base / 'shared', base / 'staging'])
+    run(['chown', f'{user}:{user}', base / 'shared', base / 'staging', base / 'venvs'])
+    return base, user
+
+
+def provision_sweep():
+    """Provision base + user for Django websites that do not have them yet."""
+    for site in Website.objects.filter(runtime='python', app_template='django'):
+        if not (ROOT / f'site-{site.pk}' / 'staging').is_dir():
+            try:
+                provision_site_base(site)
+            except Exception:
+                continue
+
+
+def _try(args):
+    """Run a teardown command, tolerating partially-removed state."""
+    subprocess.run(list(map(str, args)), capture_output=True, text=True, timeout=300)
+
+
+def teardown_site(pk):
+    """Remove every artefact of a Django-pipeline website.
+
+    Stops and removes the app service and its unit, removes the Nginx
+    vhost, deletes the panel records (deployments first: their foreign
+    key protects the website), removes the whole site tree under
+    /srv/plazapanel-apps (releases, staging, shared data, saved virtual
+    environments) and finally the per-site Linux user. Panel backups are
+    whole-panel archives and are deliberately not touched.
+    """
+    base, user, service = paths(type('S', (), {'pk': pk})())
+    site = Website.objects.filter(pk=pk).first()
+    _try(['systemctl', 'stop', service])
+    _try(['systemctl', 'disable', service])
+    (Path('/etc/systemd/system') / f'{service}.service').unlink(missing_ok=True)
+    _try(['systemctl', 'daemon-reload'])
+    nginx_path = Path(settings.PLAZAPANEL_NGINX_SITES_AVAILABLE) / f'{service}.conf'
+    enabled = Path(settings.PLAZAPANEL_NGINX_SITES_ENABLED) / nginx_path.name
+    enabled.unlink(missing_ok=True)
+    nginx_path.unlink(missing_ok=True)
+    if site is not None:
+        for extra in [site.nginx_config_path, site.nginx_enabled_path]:
+            if extra and Path(extra) != nginx_path:
+                Path(extra).unlink(missing_ok=True)
+    _try(['nginx', '-t'])
+    _try(['systemctl', 'reload', 'nginx'])
+    queue = Path(settings.PLAZAPANEL_DJANGO_QUEUE)
+    if site is not None:
+        for job in site.django_deployments.all():
+            shutil.rmtree(queue / str(job.pk), ignore_errors=True)
+        with transaction.atomic():
+            site.django_deployments.all().delete()
+            site.delete()
+    shutil.rmtree(base, ignore_errors=True)
+    _try(['userdel', user])
+
+
+def process_teardowns():
+    queue = Path(settings.PLAZAPANEL_DJANGO_QUEUE)
+    for request_file in sorted(queue.glob('teardown-*.json')):
+        if request_file.suffix != '.json' or request_file.stem.endswith('.failed'):
+            continue
+        try:
+            payload = json.loads(request_file.read_text())
+            teardown_site(int(payload['pk']))
+        except Exception:
+            request_file.rename(queue / (request_file.stem + '.failed.json'))
+        else:
+            request_file.unlink(missing_ok=True)
+
+
 def execute(job):
     site = job.website
     if not re.fullmatch(r'[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?', site.domain):
@@ -113,24 +209,19 @@ def execute(job):
     python = shutil.which(f'python{job.python_version}')
     if not python:
         raise DeployError(f'Python {job.python_version} is not installed on the hosting container.')
-    try:
-        pwd.getpwnam(user)
-    except KeyError:
-        run(['useradd', '--system', '--user-group', '--home-dir', str(base), '--shell', '/usr/sbin/nologin', user])
-    base.mkdir(parents=True, exist_ok=True)
-    base.chmod(0o755)
-    for directory in ['releases', 'shared', 'shared/static', 'shared/media', 'shared/data']:
-        path = base / directory
-        path.mkdir(exist_ok=True)
-    run(['chown', '-R', f'{user}:{user}', base / 'shared'])
-    run(['chmod', '-R', 'u=rwX,g=rX,o=', base / 'shared'])
+    provision_site_base(site)
     folder = Path(settings.PLAZAPANEL_DJANGO_QUEUE) / str(job.pk)
     release = base / 'releases' / str(job.pk)
     report = []
-    source = extract_package(folder / 'package.zip', release, report=report)
+    if (folder / 'package.zip').exists():
+        source = extract_package(folder / 'package.zip', release, report=report)
+        origin = 'ZIP validated and extracted into a new private release.'
+    else:
+        source = copy_staged_tree(base / 'staging', release, report=report)
+        origin = 'Staged files copied into a new private release.'
     for line in report:
         record(job, line)
-    record(job, 'ZIP validated and extracted into a new private release.')
+    record(job, origin)
     env_path = base / 'shared' / 'environment.json'
     environment = json.loads(env_path.read_text()) if env_path.exists() else {}
     incoming = json.loads((folder / 'environment.json').read_text())
@@ -150,10 +241,21 @@ def execute(job):
     run(['chown', '-R', f'{user}:{user}', release])
     run(['chmod', '-R', 'u=rwX,g=rX,o=', release])
     child_env = {'PATH': '/usr/local/bin:/usr/bin:/bin', 'HOME': str(base / 'shared'), 'LANG': 'C.UTF-8', **environment}
+    requirements = source / 'requirements.txt'
+    digest = hashlib.sha256(requirements.read_bytes() + b'\n' + job.python_version.encode()).hexdigest()[:16]
+    store = base / 'venvs' / f'{job.python_version}-{digest}'
     venv = release / 'venv'
-    run([python, '-m', 'venv', venv], user=user, env=child_env)
-    record(job, 'Virtual environment created. Installing project requirements and Gunicorn.')
-    run([venv / 'bin/python', '-m', 'pip', 'install', '-r', source / 'requirements.txt', 'gunicorn'], user=user, cwd=source, env=child_env)
+    if (store / '.complete').is_file():
+        venv.symlink_to(store)
+        record(job, 'Requirements unchanged — reusing the existing virtual environment (venv creation and pip install skipped).')
+    else:
+        if store.exists():
+            shutil.rmtree(store)
+        run([python, '-m', 'venv', store], user=user, env=child_env)
+        record(job, 'Virtual environment created. Installing project requirements and Gunicorn.')
+        run([store / 'bin/python', '-m', 'pip', 'install', '--disable-pip-version-check', '-r', requirements, 'gunicorn'], user=user, cwd=source, env=child_env)
+        run(['touch', store / '.complete'], user=user, env=child_env)
+        venv.symlink_to(store)
     for command in [['check'], *([['migrate', '--noinput']] if job.run_migrations else []), ['collectstatic', '--noinput']]:
         run([venv / 'bin/python', 'manage.py', *command], user=user, cwd=source, env=child_env)
         record(job, f'Django {command[0]} completed.')
@@ -165,8 +267,10 @@ def execute(job):
     # App user must be able to traverse releases/read source and venv; no writes to code.
     for public in [base / 'shared', base / 'shared/static', base / 'shared/media']:
         public.chmod(0o755)
-    for public in [base / 'shared/static', base / 'shared/media']:
-        run(['chmod', '-R', 'o=rX', public])
+    # Media files are written by the app service under a restrictive
+    # umask, so they are made web-readable here. Collected static files
+    # are written by this worker (umask 022) already web-readable.
+    run(['chmod', '-R', 'o=rX', base / 'shared/media'])
     service_path = Path('/etc/systemd/system') / (service + '.service')
     nginx_path = Path(settings.PLAZAPANEL_NGINX_SITES_AVAILABLE) / (service + '.conf')
     enabled = Path(settings.PLAZAPANEL_NGINX_SITES_ENABLED) / nginx_path.name
@@ -179,18 +283,26 @@ def execute(job):
     old_unit = service_path.read_bytes() if service_path.exists() else None
     old_nginx = nginx_path.read_bytes() if nginx_path.exists() else None
     had_link = enabled.is_symlink()
+    unit_changed = old_unit != unit.encode()
+    nginx_changed = old_nginx != nginx.encode()
+    web_changed = nginx_changed or not had_link
     try:
-        service_path.write_text(unit)
-        nginx_path.write_bytes(old_nginx) if old_nginx is not None else nginx_path.write_text(nginx)
+        if unit_changed:
+            service_path.write_text(unit)
+        if nginx_changed:
+            nginx_path.write_text(nginx)
         if not enabled.exists():
             enabled.symlink_to(nginx_path)
-        run(['nginx', '-t'])
+        if web_changed:
+            run(['nginx', '-t'])
         replace_link(current, release)
-        run(['systemctl', 'daemon-reload'])
+        if unit_changed:
+            run(['systemctl', 'daemon-reload'])
         run(['systemctl', 'enable', service])
         run(['systemctl', 'restart', service])
         healthcheck(socket, site.domain)
-        run(['systemctl', 'reload', 'nginx'])
+        if web_changed:
+            run(['systemctl', 'reload', 'nginx'])
     except Exception:
         if old:
             replace_link(current, old)
@@ -204,14 +316,28 @@ def execute(job):
                 path.write_bytes(content)
         if not had_link:
             enabled.unlink(missing_ok=True)
-        run(['systemctl', 'daemon-reload'])
+        if unit_changed:
+            run(['systemctl', 'daemon-reload'])
         if old:
             run(['systemctl', 'restart', service])
-        run(['nginx', '-t'])
-        run(['systemctl', 'reload', 'nginx'])
+        if web_changed:
+            run(['nginx', '-t'])
+            run(['systemctl', 'reload', 'nginx'])
         raise
     if old:
         replace_link(previous, old)
+    try:
+        keep = {store.resolve()}
+        for link in (current, previous):
+            if link.is_symlink():
+                candidate = link.resolve() / 'venv'
+                if candidate.is_symlink():
+                    keep.add(candidate.resolve())
+        for child in (base / 'venvs').iterdir():
+            if child.is_dir() and child.resolve() not in keep:
+                shutil.rmtree(child, ignore_errors=True)
+    except Exception:
+        pass
     env_path.write_text(json.dumps(environment))
     env_path.chmod(0o600)
     run(['chown', f'{user}:{user}', env_path])
@@ -245,6 +371,8 @@ def process_queue():
             return
         # A killed worker cannot safely replay a partly applied migration.
         Deployment.objects.filter(status='running').update(status='failed', log='Worker interrupted. Inspect the app and database before retrying.', finished_at=timezone.now())
+        process_teardowns()
+        provision_sweep()
         for job in Deployment.objects.filter(status='pending').select_related('website').order_by('pk')[:10]:
             job.status = 'running'
             job.save(update_fields=['status'])

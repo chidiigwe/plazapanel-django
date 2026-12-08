@@ -6,10 +6,21 @@
 <section class="panel-card p-6 space-y-4">
 <h2 class="text-xl font-bold">Upload &amp; deploy</h2>
 <p>Select Python runtime and Django framework in <a class="text-cyan-300" href="{% url 'websites:edit' website.pk %}">website settings</a>. Upload a clean source ZIP. The worker installs requirements, checks Django, optionally migrates, collects static files and starts Gunicorn behind Nginx.</p>
-<form method="post" enctype="multipart/form-data" class="space-y-4">{% csrf_token %}
+<p class="text-sm text-slate-400">Prefer to arrange the files yourself first? <a class="text-cyan-300" href="{% url 'websites:files' website.pk %}?root=staging">Open the file manager (Staging root)</a>, upload the project there, then deploy here with the package left empty.</p>
+{% if staged_project %}<p class="rounded-xl border border-emerald-300/30 bg-emerald-300/10 p-3 text-sm text-emerald-100">A project is staged in this site's file manager (Staging root). You can deploy it as-is — leave the package empty — or upload a ZIP to deploy that instead.</p>{% endif %}
+<form id="deploy-form" method="post" enctype="multipart/form-data" class="space-y-4">{% csrf_token %}
+{% if form.errors %}<div id="deploy-form-errors" role="alert" tabindex="-1" class="rounded-xl border border-red-400/60 bg-red-950/70 p-4 text-red-100">
+<p class="font-bold">The deployment was NOT queued — fix the following and submit again:</p>
+{{ form.non_field_errors }}
+<ul class="list-disc ml-5 mt-1">{% for field in form %}{% if field.errors %}<li><strong>{{ field.label }}:</strong> {{ field.errors|striptags }}</li>{% endif %}{% endfor %}</ul>
+</div>{% endif %}
 {{ form.non_field_errors }}
 {% for field in form %}<div><label class="block font-bold" for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}<p class="text-sm text-slate-400">{{ field.help_text }}</p><div class="text-red-300">{{ field.errors }}</div></div>{% endfor %}
 <button class="rounded-xl bg-cyan-400 text-slate-950 px-5 py-3 font-bold" name="action" value="deploy">Upload &amp; Deploy</button>
+<div id="upload-progress" class="hidden space-y-2" aria-live="polite">
+<div class="h-3 rounded-full bg-slate-800 overflow-hidden"><div id="upload-bar" class="h-full bg-cyan-400" style="width:0%"></div></div>
+<p id="upload-status" class="text-sm text-slate-300"></p>
+</div>
 </form>
 <p class="text-sm text-slate-400">A failed release keeps the previous code where possible. Migrations and shared files are not reversed. Back up the database before schema changes. The root URL must return HTTP 200–399 for deployment to pass.</p>
 </section>
@@ -21,4 +32,61 @@
 {% for job in jobs %}<article class="panel-card p-5"><h3 class="font-bold">#{{ job.pk }} · {{ job.action|title }} · {{ job.status|upper }}</h3><p class="text-sm text-slate-400">{{ job.created_at }}</p><pre class="whitespace-pre-wrap text-sm mt-3">{{ job.log|default:'Waiting for the deployment worker…' }}</pre></article>{% empty %}<p>No deployments yet.</p>{% endfor %}
 </section></div>
 <style>input:not([type=checkbox]),textarea,select{width:100%;background:#0f172a;color:#e2e8f0;border:1px solid #475569;border-radius:.7rem;padding:.7rem;margin:.4rem 0} .errorlist{color:#fca5a5}</style>
+<script>
+(function () {
+  var banner = document.getElementById('deploy-form-errors');
+  if (banner) { banner.scrollIntoView({block: 'start'}); try { banner.focus({preventScroll: true}); } catch (e) {} }
+  var form = document.getElementById('deploy-form');
+  if (!form || !window.XMLHttpRequest || !window.FormData) return;
+  var box = document.getElementById('upload-progress');
+  var bar = document.getElementById('upload-bar');
+  var status = document.getElementById('upload-status');
+  var button = form.querySelector('button[name="action"][value="deploy"]');
+  var uploading = false;
+  function fmt(bytes) { return (bytes / 1048576).toFixed(1) + ' MB'; }
+  form.addEventListener('submit', function (event) {
+    if (uploading) { event.preventDefault(); return; }
+    var fileInput = form.querySelector('input[type="file"][name="package"]');
+    if (!fileInput || !fileInput.files || !fileInput.files.length) return;
+    event.preventDefault();
+    uploading = true;
+    var file = fileInput.files[0];
+    if (button) { button.disabled = true; button.textContent = 'Uploading…'; }
+    box.classList.remove('hidden');
+    bar.style.width = '0%';
+    status.textContent = 'Uploading ' + file.name + ' — 0%';
+    var data;
+    try { data = new FormData(form, button); } catch (e) { data = new FormData(form); }
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', form.action || window.location.href, true);
+    xhr.upload.addEventListener('progress', function (e) {
+      if (!e.lengthComputable) { status.textContent = 'Uploading ' + file.name + ' — ' + fmt(e.loaded) + ' sent…'; return; }
+      var pct = Math.round(e.loaded * 100 / e.total);
+      bar.style.width = pct + '%';
+      status.textContent = 'Uploading ' + file.name + ' — ' + pct + '% (' + fmt(e.loaded) + ' of ' + fmt(e.total) + ')';
+    });
+    xhr.addEventListener('load', function () {
+      if (xhr.responseText && xhr.responseText.indexOf('id="deploy-form-errors"') !== -1) {
+        document.open(); document.write(xhr.responseText); document.close();
+        return;
+      }
+      if (xhr.status >= 200 && xhr.status < 400) {
+        bar.style.width = '100%';
+        status.textContent = 'Upload complete — deployment queued. Loading the deployment status…';
+        window.location.href = xhr.responseURL || window.location.href;
+        return;
+      }
+      status.textContent = 'Upload failed — the server returned ' + xhr.status + '. Nothing was queued; check the file and try again.';
+      if (button) { button.disabled = false; button.textContent = 'Upload & Deploy'; }
+      uploading = false;
+    });
+    xhr.addEventListener('error', function () {
+      status.textContent = 'Upload failed — the connection dropped before the server accepted the file. Nothing was queued.';
+      if (button) { button.disabled = false; button.textContent = 'Upload & Deploy'; }
+      uploading = false;
+    });
+    xhr.send(data);
+  });
+})();
+</script>
 {% endblock %}

@@ -56,12 +56,13 @@ def fm_roots(website) -> list[FMRoot]:
     base = APPS_ROOT / f'site-{website.pk}'
     if base.is_dir():
         user = f'ppapp{website.pk}'
+        release_root = None
         current = base / 'current'
         if current.is_symlink():
             release_name = Path(os.readlink(current)).name
             release_dir = base / 'releases' / release_name
             if release_dir.is_dir():
-                roots.append(FMRoot(
+                release_root = FMRoot(
                     key='release',
                     label=f'Current release ({release_name})',
                     root=str(release_dir),
@@ -70,17 +71,35 @@ def fm_roots(website) -> list[FMRoot]:
                           'effect after the app restarts, and a redeploy '
                           'replaces the release — keep persistent files in '
                           'Shared data.'),
-                ))
+                )
+        staging = base / 'staging'
+        staging_root = None
+        if staging.is_dir():
+            staging_root = FMRoot(
+                key='staging',
+                label='Staging (deploy source)',
+                root=str(staging),
+                user=user,
+                note=('Upload the project for the next deployment here: '
+                      'manage.py and requirements.txt at the top level, or '
+                      'inside one folder. When the files are ready, deploy '
+                      'them from the Django Apps page — no ZIP needed.'),
+            )
         shared = base / 'shared'
+        shared_root = None
         if shared.is_dir():
-            roots.append(FMRoot(
+            shared_root = FMRoot(
                 key='shared',
                 label='Shared data (persistent)',
                 root=str(shared),
                 user=user,
                 note=('Persistent files for this site: its database, uploads '
                       'and environment. These survive redeploys and rollbacks.'),
-            ))
+            )
+        if release_root is not None:
+            roots = [release_root] + [r for r in (staging_root, shared_root) if r is not None]
+        else:
+            roots = [r for r in (staging_root, shared_root) if r is not None]
         if roots:
             return roots
     document_root = str(getattr(website, 'document_root', '') or '').strip()

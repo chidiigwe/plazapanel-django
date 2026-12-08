@@ -1,5 +1,7 @@
 # Phase 52: PHP version manager helpers available for website views.
 # Phase 51: object-level access helpers imported for resource-view enforcement.
+import json
+from pathlib import Path
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -422,8 +424,31 @@ def delete_server_files(request, pk):
 @login_required
 def delete(request, pk):
     website = owned_object_or_404(Website.objects.all(), request.user, pk=pk)
+    apps_base = Path('/srv/plazapanel-apps') / f'site-{website.pk}'
+    full_teardown = (
+        (website.runtime == Website.Runtime.PYTHON and website.app_template == Website.AppTemplate.DJANGO)
+        or apps_base.is_dir()
+        or website.django_deployments.exists()
+    )
     if request.method == 'POST':
         domain = website.domain
+        if request.POST.get('confirm_domain', '').strip() != domain:
+            messages.error(request, 'Deletion was not confirmed: type the exact domain name to confirm.')
+            return redirect('websites:delete', pk=pk)
+        if full_teardown:
+            payload = {'pk': website.pk, 'domain': domain, 'requested_by': request.user.username}
+            (Path(settings.PLAZAPANEL_DJANGO_QUEUE) / f'teardown-{website.pk}.json').write_text(json.dumps(payload))
+            create_task(
+                title=f'Delete website and server artefacts for {domain}',
+                task_type=ServerTask.TaskType.DELETE_WEBSITE,
+                command=f'djangoapps:teardown_website domain={domain}',
+                created_by=request.user,
+                status=ServerTask.Status.SUCCESS,
+            ).mark_success(output='Full teardown queued with the deployment worker: app service and unit, Nginx vhost, site files (releases, staging, shared data, saved virtual environments), the per-site Linux user and the panel records will be removed.')
+            messages.success(request, f'Full deletion of {domain} is queued. The worker removes the service, files, user and records within about a minute.')
+            from djangoapps.views import nudge_worker
+            nudge_worker()
+            return redirect('websites:index')
         website.delete()
         create_task(
             title=f'Delete website record for {domain}',
@@ -437,6 +462,10 @@ def delete(request, pk):
     context = {
         'active_nav': 'websites',
         'website': website,
+        'full_teardown': full_teardown,
+        'apps_base': str(apps_base),
+        'app_user': f'ppapp{website.pk}',
+        'app_service': f'plazapanel-app-{website.pk}',
     }
     context.update(_provisioning_context())
     return render(request, 'websites/confirm_delete.html', context)

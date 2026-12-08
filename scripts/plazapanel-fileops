@@ -36,7 +36,7 @@ MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
 MAX_EXTRACT_ENTRIES = 50_000
 MAX_EXTRACT_BYTES = 2 * 1024 * 1024 * 1024
 STAGE_ROOT = '/tmp/plazapanel-fm-stage'
-DJANGO_ROOT_RE = re.compile(r'^/srv/plazapanel-apps/site-(\d+)/(releases/(\d+)|shared)$')
+DJANGO_ROOT_RE = re.compile(r'^/srv/plazapanel-apps/site-(\d+)/(releases/(\d+)|shared|staging)$')
 WEB_ROOT = os.environ.get('PLAZAPANEL_FM_WEB_ROOT', '/var/www/plazapanel')
 JUNK_DIRS = {'.git', '.venv', 'venv', 'env', '__pycache__', 'node_modules'}
 # Pipeline-managed names the file manager must never delete or overwrite.

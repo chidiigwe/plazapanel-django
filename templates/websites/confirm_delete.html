@@ -1,20 +1,38 @@
 {% extends 'base/dashboard_base.html' %}
 {% block title %}Delete {{ website.domain }} | PlazaPanel{% endblock %}
-{% block page_title %}Delete Website Record{% endblock %}
-{% block page_subtitle %}This deletes only the PlazaPanel record. Files and web server configuration are not removed unless a separate provisioning action is enabled.{% endblock %}
+{% block page_title %}Delete Website{% endblock %}
+{% block page_subtitle %}{% if full_teardown %}This permanently removes the website, its running app and its files. This cannot be undone.{% else %}This deletes only the PlazaPanel record. Files and web server configuration are not removed unless a separate provisioning action is enabled.{% endif %}{% endblock %}
 {% block content %}
 <div class="max-w-3xl panel-card p-6 border-rose-300/20">
     <p class="text-xs uppercase tracking-[0.25em] text-rose-200 font-bold">Confirm deletion</p>
     <h2 class="text-2xl font-black mt-2">Delete {{ website.domain }}?</h2>
+    {% if full_teardown %}
+    <p class="mt-3 text-slate-400 leading-7">The deployment worker will remove all of the following, usually within a minute:</p>
+    <ul class="mt-3 list-disc ml-5 space-y-1 text-slate-300">
+        <li>The running application: systemd service <code class="inline-code">{{ app_service }}</code> is stopped, disabled and its unit file removed.</li>
+        <li>The Nginx virtual host for {{ website.domain }}.</li>
+        <li><strong>All site files</strong> under <code class="inline-code">{{ apps_base }}</code> — every release, the staging area, saved virtual environments, and the shared data, <strong>including the site's database and uploaded media</strong>.</li>
+        <li>The per-site Linux user <code class="inline-code">{{ app_user }}</code>.</li>
+        <li>The PlazaPanel records for this website, including its deployment history.</li>
+    </ul>
+    <p class="mt-3 text-slate-400 leading-7">Not removed: panel backups (they are whole-panel archives, not per-site), DNS or Cloudflare records, and any databases created separately under the Databases section.</p>
+    {% else %}
     <p class="mt-3 text-slate-400 leading-7">This will remove the website record from PlazaPanel and create a task log. It will not delete the document root, Nginx/Apache virtual host, SSL certificate, or databases.</p>
     <div class="mt-5 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
         <p class="text-sm text-slate-400">Document root</p>
         <code class="inline-code mt-2 inline-block">{{ website.document_root }}</code>
     </div>
-    <form method="post" class="mt-6 flex flex-wrap gap-3">
+    {% endif %}
+    <form method="post" class="mt-6 space-y-4">
         {% csrf_token %}
-        <button class="rounded-2xl bg-rose-500 px-5 py-3 text-sm font-black text-white hover:bg-rose-400 transition" type="submit">Delete Record</button>
-        <a class="rounded-2xl border border-white/10 px-5 py-3 text-sm font-bold text-slate-300 hover:bg-white/10" href="{{ website.get_absolute_url }}">Cancel</a>
+        <div>
+            <label class="block text-sm font-bold" for="confirm_domain">Type the domain name to confirm: {{ website.domain }}</label>
+            <input id="confirm_domain" name="confirm_domain" type="text" autocomplete="off" class="mt-2 w-full rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-slate-100" placeholder="{{ website.domain }}">
+        </div>
+        <div class="flex flex-wrap gap-3">
+            <button class="rounded-2xl bg-rose-500 px-5 py-3 text-sm font-black text-white hover:bg-rose-400 transition" type="submit">{% if full_teardown %}Delete website and files{% else %}Delete Record{% endif %}</button>
+            <a class="rounded-2xl border border-white/10 px-5 py-3 text-sm font-bold text-slate-300 hover:bg-white/10" href="{{ website.get_absolute_url }}">Cancel</a>
+        </div>
     </form>
 </div>
 {% endblock %}

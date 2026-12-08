@@ -22,7 +22,7 @@ def parse_environment(text):
 
 
 class DeployForm(forms.Form):
-    package = forms.FileField(help_text='ZIP containing manage.py and requirements.txt, optionally inside one project folder. Exclude .env, virtual environments and production databases.')
+    package = forms.FileField(required=False, help_text='ZIP containing manage.py and requirements.txt, optionally inside one project folder. Exclude .env, virtual environments and production databases. Or leave this empty to deploy the project files staged in this site\'s file manager (Staging root) instead.')
     settings_module = forms.CharField(initial='config.settings', help_text='For example config.settings or core.settings.production')
     wsgi_module = forms.CharField(initial='config.wsgi:application')
     python_version = forms.ChoiceField(choices=[('3.12', 'Python 3.12'), ('3.11', 'Python 3.11'), ('3.13', 'Python 3.13')])
@@ -31,6 +31,8 @@ class DeployForm(forms.Form):
 
     def clean_package(self):
         package = self.cleaned_data['package']
+        if package is None:
+            return None
         if not package.name.lower().endswith('.zip') or package.size > 512 * 1024 * 1024:
             raise forms.ValidationError('Upload a ZIP no larger than 512 MiB.')
         return package

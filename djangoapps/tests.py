@@ -10,8 +10,8 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase, SimpleTestCase, override_settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from websites.models import Website
-from .archives import extract_package, DeployError
-from .forms import parse_environment
+from .archives import copy_staged_tree, extract_package, DeployError
+from .forms import DeployForm, parse_environment
 from .models import Deployment
 
 
@@ -127,3 +127,72 @@ class AccessTests(TestCase):
             self.assertEqual(job.status, 'failed')
             self.assertIn('Health check failed', job.log)
             self.assertFalse((Path(directory) / str(job.pk)).exists())
+
+
+class StagedTreeTests(SimpleTestCase):
+    def _stage(self, root, files):
+        for name, content in files.items():
+            target = root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content)
+
+    def test_flat_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            staging = Path(directory) / 'staging'
+            staging.mkdir()
+            self._stage(staging, {
+                'manage.py': '', 'requirements.txt': 'Django',
+                'app/__init__.py': '', 'app/__pycache__/x.pyc': 'junk',
+            })
+            report = []
+            root = copy_staged_tree(staging, Path(directory) / 'release', report=report)
+            self.assertTrue((root / 'manage.py').is_file())
+            self.assertFalse((root / 'app' / '__pycache__').exists())
+            self.assertTrue(any('Skipped' in line for line in report))
+
+    def test_wrapped_project_is_flattened(self):
+        with tempfile.TemporaryDirectory() as directory:
+            staging = Path(directory) / 'staging'
+            staging.mkdir()
+            self._stage(staging, {'proj/manage.py': '', 'proj/requirements.txt': 'Django'})
+            root = copy_staged_tree(staging, Path(directory) / 'release')
+            self.assertEqual(root, Path(directory) / 'release')
+            self.assertTrue((root / 'manage.py').is_file())
+
+    def test_env_file_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            staging = Path(directory) / 'staging'
+            staging.mkdir()
+            self._stage(staging, {'manage.py': '', 'requirements.txt': 'Django', '.env': 'SECRET=1'})
+            with self.assertRaises(DeployError):
+                copy_staged_tree(staging, Path(directory) / 'release')
+
+    def test_symlink_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            staging = Path(directory) / 'staging'
+            staging.mkdir()
+            self._stage(staging, {'manage.py': '', 'requirements.txt': 'Django'})
+            (staging / 'link.py').symlink_to('/etc/hostname')
+            with self.assertRaises(DeployError):
+                copy_staged_tree(staging, Path(directory) / 'release')
+
+    def test_missing_requirements_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            staging = Path(directory) / 'staging'
+            staging.mkdir()
+            self._stage(staging, {'manage.py': ''})
+            with self.assertRaises(DeployError):
+                copy_staged_tree(staging, Path(directory) / 'release')
+
+
+class DeployFormPackageTests(SimpleTestCase):
+    def test_package_is_optional(self):
+        form = DeployForm(data={
+            'settings_module': 'config.settings',
+            'wsgi_module': 'config.wsgi:application',
+            'python_version': '3.12',
+            'environment': '',
+            'run_migrations': 'on',
+        })
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertIsNone(form.cleaned_data['package'])

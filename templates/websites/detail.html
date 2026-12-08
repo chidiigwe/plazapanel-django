@@ -44,6 +44,7 @@
             <a href="{% url 'websites:files' website.pk %}" class="block rounded-2xl border border-cyan-300/20 bg-cyan-300/10 px-4 py-3 text-sm font-black text-cyan-100 hover:bg-cyan-300/15">File Manager</a>
             <a href="{% url 'websites:deploy' website.pk %}" class="block rounded-2xl border border-blue-300/20 bg-blue-300/10 px-4 py-3 text-sm font-black text-blue-100 hover:bg-blue-300/15">Deploy / Provision Actions</a>
             <a href="{% url 'websites:dns' website.pk %}" class="block rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm font-bold hover:bg-white/[0.08]">DNS Guidance</a>
+            <a href="{% url 'websites:delete' website.pk %}" class="block rounded-2xl border border-rose-300/20 bg-rose-300/10 px-4 py-3 text-sm font-black text-rose-100 hover:bg-rose-300/15">Delete website…</a>
         </div>
         <div class="mt-6 border-t border-white/10 pt-5">
             <p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-black">App installers</p>

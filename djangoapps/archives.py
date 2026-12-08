@@ -17,6 +17,7 @@ including any bundled virtual environment, and the error did not say
 which limit tripped or by how much. Limits now apply to what will
 actually be extracted, and errors state the measured numbers.
 """
+import os
 import shutil
 import stat
 import zipfile
@@ -98,3 +99,82 @@ def extract_package(package, destination, report=None):
     if len(candidates) != 1 or not (candidates[0] / 'requirements.txt').is_file():
         raise DeployError('ZIP must contain one Django project with manage.py and requirements.txt at its root.')
     return candidates[0]
+
+
+def copy_staged_tree(staging, destination, report=None):
+    """Copy a staged project tree into a new, private release directory.
+
+    The on-disk counterpart of extract_package, used when the owner staged
+    the project files with the file manager instead of uploading a ZIP.
+    The same rules apply: generated junk is skipped and reported; unsafe
+    or excluded entries (symlinks, .env files, bundled databases, secret
+    files, the reserved runtime settings module) reject the whole deploy
+    with a specific error; the entry/size limits apply to what is copied.
+    A single wrapping folder around the project is flattened, exactly as
+    with a ZIP. Returns the project root inside destination (always the
+    destination itself, since the tree is flattened).
+    """
+    staging = Path(staging)
+    destination = Path(destination)
+    if (staging / 'manage.py').is_file():
+        project = staging
+    else:
+        children = []
+        if staging.is_dir():
+            children = [child for child in staging.iterdir() if child.is_dir()
+                        and (child / 'manage.py').is_file()]
+        if len(children) != 1:
+            raise DeployError('Staging must contain one Django project with manage.py and requirements.txt at its root (or inside a single folder).')
+        project = children[0]
+    if not (project / 'requirements.txt').is_file():
+        raise DeployError('Staging must contain one Django project with manage.py and requirements.txt at its root (or inside a single folder).')
+    files = []
+    skipped = 0
+    skipped_bytes = 0
+    total_bytes = 0
+    for dirpath, dirnames, filenames in os.walk(project):
+        here = Path(dirpath)
+        kept = []
+        for dirname in dirnames:
+            entry = here / dirname
+            rel = entry.relative_to(project).as_posix()
+            if entry.is_symlink():
+                raise DeployError(f'Staging contains a symlink, which cannot be deployed: {rel}')
+            if dirname in SKIP_DIRS:
+                for sub in entry.rglob('*'):
+                    if sub.is_file():
+                        skipped += 1
+                        skipped_bytes += sub.stat().st_size
+                continue
+            kept.append(dirname)
+        dirnames[:] = kept
+        for filename in filenames:
+            entry = here / filename
+            rel = entry.relative_to(project).as_posix()
+            if entry.is_symlink():
+                raise DeployError(f'Staging contains a symlink, which cannot be deployed: {rel}')
+            parts = PurePosixPath(rel).parts
+            if (any(part.startswith('.env') for part in parts)
+                    or filename in {'db.sqlite3', 'plazapanel_runtime_settings.py'}
+                    or PurePosixPath(filename).suffix in {'.pem', '.key'}):
+                raise DeployError(f'Unsafe or excluded file in staging: {rel}')
+            total_bytes += entry.stat().st_size
+            files.append((entry, rel))
+    if len(files) > MAX_ENTRIES or total_bytes > MAX_UNPACKED:
+        raise DeployError(
+            f'Staged project is too large to deploy: {len(files):,} files totalling '
+            f'{total_bytes / 2**30:.2f} GiB (after skipping {skipped:,} generated '
+            f'files). Limits are {MAX_ENTRIES:,} files and {MAX_UNPACKED // 2**30} GiB. '
+            'Remove generated files, virtual environments and media from staging.')
+    if report is not None and skipped:
+        report.append(
+            f'Skipped {skipped:,} generated files in staging (virtual '
+            f'environments, caches; {skipped_bytes / 2**20:.1f} MiB) — not copied.')
+    destination.mkdir(parents=True, exist_ok=False)
+    for entry, rel in files:
+        target = destination.joinpath(*PurePosixPath(rel).parts)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with entry.open('rb') as source, target.open('xb') as output:
+            shutil.copyfileobj(source, output)
+        target.chmod(0o640)
+    return destination

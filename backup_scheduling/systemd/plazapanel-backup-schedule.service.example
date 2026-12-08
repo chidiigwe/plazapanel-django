@@ -1,0 +1,11 @@
+# Example only. Do not install directly on production until tested.
+[Unit]
+Description=PlazaPanel Scheduled Backup Runner
+After=network.target mariadb.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/plazapanel/plazapanel_phase1
+EnvironmentFile=/opt/plazapanel/plazapanel_phase1/.env
+ExecStart=/opt/plazapanel/plazapanel_phase1/env/bin/python manage.py phase47_backup_scheduling_audit --strict
+# Future ExecStart should call the real scheduled-backup runner command.

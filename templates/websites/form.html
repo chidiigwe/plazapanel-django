@@ -1,0 +1,356 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}{% if mode == 'create' %}Create Website{% else %}Edit Website{% endif %} | PlazaPanel{% endblock %}
+{% block page_title %}{% if mode == 'create' %}Create Managed Website{% else %}Edit Managed Website{% endif %}{% endblock %}
+{% block page_subtitle %}Client-friendly website request on top; admin-facing runtime/framework configuration underneath.{% endblock %}
+{% block header_actions %}
+<a href="{% url 'websites:index' %}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Back to Websites</a>
+{% endblock %}
+{% block content %}
+<div class="grid xl:grid-cols-3 gap-6">
+    <form method="post" class="xl:col-span-2 panel-card p-6 space-y-6">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="message-card error">{{ form.non_field_errors }}</div>{% endif %}
+
+        <section class="space-y-4">
+            <div>
+                <p class="text-xs uppercase tracking-[0.25em] text-plaza-300 font-bold">Client-facing setup</p>
+                <h2 class="text-2xl font-black mt-2">What the client understands</h2>
+                <p class="text-sm text-slate-400 mt-2">Use simple managed-hosting language for non-programmer clients. Technical runtime choices stay below for admins.</p>
+            </div>
+            <div>
+                <label class="form-label" for="{{ form.domain.id_for_label }}">Domain name</label>
+                {{ form.domain }}
+                {% for error in form.domain.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+            </div>
+            <div class="grid md:grid-cols-2 gap-5">
+                <div>
+                    <label class="form-label" for="{{ form.client_site_category.id_for_label }}">Managed website category</label>
+                    {{ form.client_site_category }}
+                    <p class="text-xs text-slate-500 mt-2">{{ form.client_site_category.help_text }}</p>
+                    {% for error in form.client_site_category.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+                </div>
+                <div>
+                    <label class="form-label" for="{{ form.service_level.id_for_label }}">Managed service level</label>
+                    {{ form.service_level }}
+                    <p class="text-xs text-slate-500 mt-2">{{ form.service_level.help_text }}</p>
+                    {% for error in form.service_level.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+                </div>
+            </div>
+        </section>
+
+        <section class="space-y-4 rounded-3xl border border-white/10 bg-white/[0.03] p-5">
+            <div>
+                <p class="text-xs uppercase tracking-[0.25em] text-amber-200 font-bold">Admin technical setup</p>
+                <h2 class="text-2xl font-black mt-2">Runtime and framework</h2>
+                <p class="text-sm text-slate-400 mt-2">This is for Website Plaza admins. Clients do not need to understand these details.</p>
+            </div>
+            <div class="grid md:grid-cols-4 gap-5">
+                <div>
+                    <label class="form-label" for="{{ form.runtime.id_for_label }}">Runtime</label>
+                    {{ form.runtime }}
+                    <p class="text-xs text-slate-500 mt-2">{{ form.runtime.help_text }}</p>
+                    {% for error in form.runtime.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+                </div>
+                <div>
+                    <label class="form-label" for="{{ form.app_template.id_for_label }}">Framework / app template</label>
+                    {{ form.app_template }}
+                    <p class="text-xs text-slate-500 mt-2">{{ form.app_template.help_text }}</p>
+                    {% for error in form.app_template.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+                </div>
+                <div>
+                    <label class="form-label" for="{{ form.site_type.id_for_label }}">Current provisioning mode</label>
+                    {{ form.site_type }}
+                    <p class="text-xs text-slate-500 mt-2">{{ form.site_type.help_text }}</p>
+                    {% for error in form.site_type.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+                </div>
+                <div>
+                    <label class="form-label" for="{{ form.php_version.id_for_label }}">PHP version</label>
+                    {{ form.php_version }}
+                    <p class="text-xs text-slate-500 mt-2">{{ form.php_version.help_text }}</p>
+                    {% for error in form.php_version.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+                </div>
+            </div>
+        </section>
+
+        <section class="space-y-4">
+            <div class="grid md:grid-cols-2 gap-4">
+                <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4 flex items-center gap-3">
+                    {{ form.managed_by_team }}
+                    <div><label class="font-bold" for="{{ form.managed_by_team.id_for_label }}">Website Plaza manages this site</label><p class="text-xs text-slate-500 mt-1">Recommended for managed hosting clients.</p></div>
+                </div>
+                <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4 flex items-center gap-3">
+                    {{ form.is_active }}
+                    <div><label class="font-bold" for="{{ form.is_active.id_for_label }}">Active record</label><p class="text-xs text-slate-500 mt-1">This is a PlazaPanel status flag.</p></div>
+                </div>
+                <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4 flex items-center gap-3">
+                    {{ form.client_can_manage_files }}
+                    <div><label class="font-bold" for="{{ form.client_can_manage_files.id_for_label }}">Allow client file manager</label><p class="text-xs text-slate-500 mt-1">Keep off for most non-programmer clients.</p></div>
+                </div>
+                <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4 flex items-center gap-3">
+                    {{ form.client_can_deploy }}
+                    <div><label class="font-bold" for="{{ form.client_can_deploy.id_for_label }}">Allow client ZIP deployments</label><p class="text-xs text-slate-500 mt-1">Usually admin-only for managed hosting.</p></div>
+                </div>
+            </div>
+        </section>
+
+        
+            <div>
+                <label class="form-label" for="{{ form.system_user.id_for_label }}">System user</label>
+                {{ form.system_user }}
+                {% if form.system_user.help_text %}
+                    <p class="form-help">{{ form.system_user.help_text }}</p>
+                {% endif %}
+                {% for error in form.system_user.errors %}
+                    <p class="form-error">{{ error }}</p>
+                {% endfor %}
+            </div>
+
+<div>
+            <label class="form-label" for="{{ form.document_root.id_for_label }}">Document root</label>
+            {{ form.document_root }}
+            {% if form.document_root.help_text %}<p class="text-xs text-slate-500 mt-2">{{ form.document_root.help_text }}</p>{% endif %}
+            {% for error in form.document_root.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+        </div>
+
+        <div>
+            <label class="form-label" for="{{ form.notes.id_for_label }}">Internal notes</label>
+            {{ form.notes }}
+            {% for error in form.notes.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+        </div>
+
+        <div class="flex flex-wrap gap-3 pt-2">
+            
+    
+<div id="django-python-toggle-panel" class="panel-card p-5 mt-6">
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Advanced app hosting</p>
+            <h2 class="mt-2 text-lg font-black text-white">Django/Python deployment metadata</h2>
+            <p class="mt-1 text-sm text-slate-400">
+                These fields are optional unless this website is a Django, Flask, FastAPI, or other Python app.
+            </p>
+        </div>
+        <button type="button" id="django-python-toggle-button" class="rounded-2xl border border-cyan-300/20 bg-cyan-300/10 px-4 py-3 text-sm font-black text-cyan-100 hover:bg-cyan-300/15">
+            Show Django/Python advanced fields
+        </button>
+    </div>
+</div>
+
+<div id="django-python-section" class="panel-card p-6 mt-6">
+        <div class="mb-6">
+            <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Django/Python app setup</p>
+            <h2 class="mt-2 text-xl font-black text-white">Django deployment metadata</h2>
+            <p class="mt-2 text-sm text-slate-400 leading-6">
+                These fields prepare the website record for Django/Python hosting and deployment automation.
+            </p>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-5">
+            <div>
+                <label class="form-label" for="{{ form.django_project_name.id_for_label }}">Django project name</label>
+                {{ form.django_project_name }}
+                {% if form.django_project_name.help_text %}<p class="form-help">{{ form.django_project_name.help_text }}</p>{% endif %}
+                {% for error in form.django_project_name.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.django_project_module.id_for_label }}">Django project module</label>
+                {{ form.django_project_module }}
+                {% if form.django_project_module.help_text %}<p class="form-help">{{ form.django_project_module.help_text }}</p>{% endif %}
+                {% for error in form.django_project_module.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.django_wsgi_module.id_for_label }}">WSGI module</label>
+                {{ form.django_wsgi_module }}
+                {% if form.django_wsgi_module.help_text %}<p class="form-help">{{ form.django_wsgi_module.help_text }}</p>{% endif %}
+                {% for error in form.django_wsgi_module.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.django_settings_module.id_for_label }}">Settings module</label>
+                {{ form.django_settings_module }}
+                {% if form.django_settings_module.help_text %}<p class="form-help">{{ form.django_settings_module.help_text }}</p>{% endif %}
+                {% for error in form.django_settings_module.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.python_version.id_for_label }}">Python version</label>
+                {{ form.python_version }}
+                {% if form.python_version.help_text %}<p class="form-help">{{ form.python_version.help_text }}</p>{% endif %}
+                {% for error in form.python_version.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.source_path.id_for_label }}">Source path</label>
+                {{ form.source_path }}
+                {% if form.source_path.help_text %}<p class="form-help">{{ form.source_path.help_text }}</p>{% endif %}
+                {% for error in form.source_path.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.app_root.id_for_label }}">App root</label>
+                {{ form.app_root }}
+                {% if form.app_root.help_text %}<p class="form-help">{{ form.app_root.help_text }}</p>{% endif %}
+                {% for error in form.app_root.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.venv_path.id_for_label }}">Virtual environment path</label>
+                {{ form.venv_path }}
+                {% if form.venv_path.help_text %}<p class="form-help">{{ form.venv_path.help_text }}</p>{% endif %}
+                {% for error in form.venv_path.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.requirements_path.id_for_label }}">Requirements path</label>
+                {{ form.requirements_path }}
+                {% if form.requirements_path.help_text %}<p class="form-help">{{ form.requirements_path.help_text }}</p>{% endif %}
+                {% for error in form.requirements_path.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.env_file_path.id_for_label }}">Environment file path</label>
+                {{ form.env_file_path }}
+                {% if form.env_file_path.help_text %}<p class="form-help">{{ form.env_file_path.help_text }}</p>{% endif %}
+                {% for error in form.env_file_path.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.static_root.id_for_label }}">Static root</label>
+                {{ form.static_root }}
+                {% if form.static_root.help_text %}<p class="form-help">{{ form.static_root.help_text }}</p>{% endif %}
+                {% for error in form.static_root.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.media_root.id_for_label }}">Media root</label>
+                {{ form.media_root }}
+                {% if form.media_root.help_text %}<p class="form-help">{{ form.media_root.help_text }}</p>{% endif %}
+                {% for error in form.media_root.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.gunicorn_service_name.id_for_label }}">Gunicorn service name</label>
+                {{ form.gunicorn_service_name }}
+                {% if form.gunicorn_service_name.help_text %}<p class="form-help">{{ form.gunicorn_service_name.help_text }}</p>{% endif %}
+                {% for error in form.gunicorn_service_name.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.gunicorn_socket_path.id_for_label }}">Gunicorn socket path</label>
+                {{ form.gunicorn_socket_path }}
+                {% if form.gunicorn_socket_path.help_text %}<p class="form-help">{{ form.gunicorn_socket_path.help_text }}</p>{% endif %}
+                {% for error in form.gunicorn_socket_path.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.postgresql_database_name.id_for_label }}">PostgreSQL database name</label>
+                {{ form.postgresql_database_name }}
+                {% if form.postgresql_database_name.help_text %}<p class="form-help">{{ form.postgresql_database_name.help_text }}</p>{% endif %}
+                {% for error in form.postgresql_database_name.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.postgresql_database_user.id_for_label }}">PostgreSQL database user</label>
+                {{ form.postgresql_database_user }}
+                {% if form.postgresql_database_user.help_text %}<p class="form-help">{{ form.postgresql_database_user.help_text }}</p>{% endif %}
+                {% for error in form.postgresql_database_user.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div>
+                <label class="form-label" for="{{ form.postgresql_database_host.id_for_label }}">PostgreSQL host</label>
+                {{ form.postgresql_database_host }}
+                {% if form.postgresql_database_host.help_text %}<p class="form-help">{{ form.postgresql_database_host.help_text }}</p>{% endif %}
+                {% for error in form.postgresql_database_host.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+            </div>
+        </div>
+    </div>
+
+<button class="rounded-2xl bg-plaza-500 px-5 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">{% if mode == 'create' %}Create Managed Website{% else %}Save Changes{% endif %}</button>
+            <a class="rounded-2xl border border-white/10 px-5 py-3 text-sm font-bold text-slate-300 hover:bg-white/10" href="{% if website %}{{ website.get_absolute_url }}{% else %}{% url 'websites:index' %}{% endif %}">Cancel</a>
+        </div>
+    
+<button type="submit" name="_save_apply_php" value="1" class="rounded-xl bg-amber-500 px-5 py-3 font-bold text-slate-950 hover:bg-amber-400">
+  Save & Apply PHP Version
+</button>
+
+</form>
+
+    <aside class="panel-card p-6 h-fit">
+        <p class="text-xs uppercase tracking-[0.25em] text-plaza-300 font-bold">Managed hosting rule</p>
+        <h2 class="text-xl font-black mt-2">Client asks, admin configures</h2>
+        <p class="text-sm text-slate-400 leading-6 mt-3">Website Plaza clients should see simple service categories. PlazaPanel admins handle runtime/framework details, provisioning, databases, backups, and support.</p>
+        <div class="mt-5 space-y-3 text-sm text-slate-300">
+            <div class="rounded-2xl bg-white/[0.03] border border-white/10 p-4"><strong>Client:</strong> Business website, WordPress, store, migration, or custom app.</div>
+            <div class="rounded-2xl bg-white/[0.03] border border-white/10 p-4"><strong>Admin:</strong> Static, PHP, Python, Node, framework recipe, database, deployment, logs.</div>
+        </div>
+    </aside>
+</div>
+
+
+<script>
+(function () {
+    let manuallyOpened = false;
+
+    function getValue(selector) {
+        const el = document.querySelector(selector);
+        return el ? String(el.value || "").toLowerCase() : "";
+    }
+
+    function isPythonRuntimeSelected() {
+        const combined = [
+            getValue("select[name='runtime']"),
+            getValue("select[name='app_template']"),
+            getValue("select[name='site_type']")
+        ].join(" ");
+
+        return (
+            combined.includes("python") ||
+            combined.includes("django") ||
+            combined.includes("flask") ||
+            combined.includes("fastapi")
+        );
+    }
+
+    function updateDjangoPythonSection() {
+        const section = document.getElementById("django-python-section");
+        const button = document.getElementById("django-python-toggle-button");
+        if (!section) return;
+
+        const shouldShow = manuallyOpened || isPythonRuntimeSelected();
+
+        section.style.display = shouldShow ? "" : "none";
+
+        if (button) {
+            button.textContent = shouldShow
+                ? "Hide Django/Python advanced fields"
+                : "Show Django/Python advanced fields";
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        const button = document.getElementById("django-python-toggle-button");
+
+        if (button) {
+            button.addEventListener("click", function () {
+                manuallyOpened = !manuallyOpened;
+                updateDjangoPythonSection();
+            });
+        }
+
+        document.querySelectorAll("select[name='runtime'], select[name='app_template'], select[name='site_type']").forEach(function (el) {
+            el.addEventListener("change", function () {
+                if (isPythonRuntimeSelected()) {
+                    manuallyOpened = true;
+                }
+                updateDjangoPythonSection();
+            });
+        });
+
+        updateDjangoPythonSection();
+    });
+})();
+</script>
+
+{% endblock %}

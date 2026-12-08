@@ -1,0 +1,61 @@
+{% extends "base/dashboard_base.html" %}
+{% block title %}Client Portal · PlazaPanel{% endblock %}
+{% block eyebrow %}Managed Hosting{% endblock %}
+{% block page_title %}Client Portal{% endblock %}
+{% block page_subtitle %}Support and change requests for managed Website Plaza clients.{% endblock %}
+{% block header_actions %}
+<a class="pp-btn-secondary" href="{% url 'clientportal:my_websites' %}">My Websites</a>
+{% if request.user.is_staff %}<a class="pp-btn-secondary" href="{% url 'clientportal:access_list' %}">Website Access</a>{% endif %}
+<a class="pp-btn-primary" href="{% url 'clientportal:request_create' %}">+ New Request</a>
+{% endblock %}
+
+{% block content %}
+<div class="pp-grid-stats mb-6">
+    <div class="pp-stat"><p class="pp-stat-label">Assigned websites</p><p class="pp-stat-value">{{ website_count }}</p></div>
+    <div class="pp-stat"><p class="pp-stat-label">Open</p><p class="pp-stat-value">{{ open_count }}</p></div>
+    <div class="pp-stat"><p class="pp-stat-label">In progress</p><p class="pp-stat-value">{{ in_progress_count }}</p></div>
+    <div class="pp-stat"><p class="pp-stat-label">Waiting client</p><p class="pp-stat-value">{{ waiting_count }}</p></div>
+</div>
+
+<div class="grid gap-6 xl:grid-cols-3">
+    <section class="xl:col-span-2 panel-card overflow-hidden">
+        <div class="p-5 border-b border-white/10">
+            <h2 class="pp-section-title">Recent support requests</h2>
+            <p class="pp-section-subtitle">Clients see their own requests. Staff see all requests.</p>
+        </div>
+        <div class="overflow-x-auto">
+            <table>
+                <thead><tr><th>Request</th><th>Website</th><th>Priority</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                    {% for item in requests %}
+                    <tr>
+                        <td><p class="font-black text-white">{{ item.subject }}</p><p class="text-xs text-slate-500">{{ item.created_at|date:"M j, Y H:i" }}</p></td>
+                        <td>{% if item.website %}{{ item.website.domain }}{% else %}General{% endif %}</td>
+                        <td>{{ item.get_priority_display }}</td>
+                        <td><span class="status-badge">{{ item.get_status_display }}</span></td>
+                        <td><a class="pp-btn-secondary" href="{{ item.get_absolute_url }}">View</a></td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="text-center text-slate-400 py-8">No support requests yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <aside class="panel-card p-5">
+        <h2 class="pp-section-title">Assigned websites</h2>
+        <p class="pp-section-subtitle">Client-safe website access.</p>
+        <div class="mt-4 space-y-3">
+            {% for website in websites %}
+                <a href="{% url 'clientportal:website_detail' website.pk %}" class="block rounded-2xl border border-white/10 bg-white/[0.03] p-4 hover:bg-white/[0.06]">
+                    <p class="font-black text-white">{{ website.domain }}</p>
+                    <p class="mt-1 text-xs text-slate-500">{{ website.technical_label }}</p>
+                </a>
+            {% empty %}
+                <p class="text-sm text-slate-400">No websites assigned yet.</p>
+            {% endfor %}
+        </div>
+    </aside>
+</div>
+{% endblock %}

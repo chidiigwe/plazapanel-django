@@ -1,0 +1,9 @@
+# Client User Creation
+
+Phase 33.1 allows staff to create non-staff client users from PlazaPanel.
+
+Path:
+
+`/client/clients/new/`
+
+The form can also assign the new client to a website immediately.

@@ -1,0 +1,72 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}{% if mode == 'create' %}Create Backup{% else %}Edit Backup{% endif %} | PlazaPanel{% endblock %}
+{% block page_title %}{% if mode == 'create' %}Create Backup Record{% else %}Edit Backup Record{% endif %}{% endblock %}
+{% block page_subtitle %}Prepare file, database, and full-backup records, then run them from the detail page when provisioning is enabled.{% endblock %}
+{% block content %}
+<div class="grid xl:grid-cols-3 gap-6">
+    <form method="post" class="xl:col-span-2 panel-card p-6 space-y-5">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="message-card error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="grid md:grid-cols-2 gap-4">
+            <div>
+                <label class="form-label" for="{{ form.backup_type.id_for_label }}">Backup type</label>
+                {{ form.backup_type }}
+                {% for error in form.backup_type.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+            </div>
+            <div>
+                <label class="form-label" for="{{ form.status.id_for_label }}">Status</label>
+                {{ form.status }}
+                {% for error in form.status.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+            </div>
+        </div>
+        <div class="grid md:grid-cols-2 gap-4">
+            <div>
+                <label class="form-label" for="{{ form.website.id_for_label }}">Website</label>
+                {{ form.website }}
+                {% for error in form.website.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+            </div>
+            <div>
+                <label class="form-label" for="{{ form.database.id_for_label }}">Database</label>
+                {{ form.database }}
+                {% for error in form.database.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+            </div>
+        </div>
+        <div>
+            <label class="form-label" for="{{ form.file_path.id_for_label }}">Backup file path</label>
+            {{ form.file_path }}
+            {% if form.file_path.help_text %}<p class="text-xs text-slate-500 mt-2">{{ form.file_path.help_text }}</p>{% endif %}
+            {% for error in form.file_path.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+        </div>
+        <div class="grid md:grid-cols-2 gap-4">
+            <div>
+                <label class="form-label" for="{{ form.file_size.id_for_label }}">File size in bytes</label>
+                {{ form.file_size }}
+                {% for error in form.file_size.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+            </div>
+            <div>
+                <label class="form-label" for="{{ form.checksum.id_for_label }}">Checksum</label>
+                {{ form.checksum }}
+                {% for error in form.checksum.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+            </div>
+        </div>
+        <div>
+            <label class="form-label" for="{{ form.notes.id_for_label }}">Internal notes</label>
+            {{ form.notes }}
+            {% for error in form.notes.errors %}<p class="text-sm text-rose-200 mt-2">{{ error }}</p>{% endfor %}
+        </div>
+        <div class="flex flex-wrap gap-3 pt-2">
+            <button class="rounded-2xl bg-plaza-500 px-5 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition" type="submit">{% if mode == 'create' %}Create Record{% else %}Save Changes{% endif %}</button>
+            <a class="rounded-2xl border border-white/10 px-5 py-3 text-sm font-bold text-slate-300 hover:bg-white/10" href="{% if backup %}{{ backup.get_absolute_url }}{% else %}{% url 'backups:index' %}{% endif %}">Cancel</a>
+        </div>
+    </form>
+    <aside class="panel-card p-6 h-fit">
+        <p class="text-xs uppercase tracking-[0.25em] text-plaza-300 font-bold">Backup workflow</p>
+        <h2 class="text-xl font-black mt-2">Create the record, then run explicitly</h2>
+        <p class="text-sm text-slate-400 leading-6 mt-3">Create the backup workflow and audit trail first. Real backup execution happens only through the explicit Run Backup Now action and only when provisioning is enabled.</p>
+        <div class="mt-5 rounded-2xl bg-white/[0.03] border border-white/10 p-4">
+            <p class="text-sm font-bold">Allowed backup path</p>
+            <code class="inline-code mt-2 inline-block">/var/backups/plazapanel/...</code>
+        </div>
+    </aside>
+</div>
+{% endblock %}

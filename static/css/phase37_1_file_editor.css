@@ -1,0 +1,63 @@
+
+/* Phase 37.1 — File Manager Pro Editor */
+.plaza-editor-shell {
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 22px;
+  overflow: hidden;
+  background: #020617;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22);
+}
+.plaza-editor-toolbar {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 14px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.98), rgba(2, 6, 23, 0.98));
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+.plaza-editor-meta { display: flex; align-items: center; gap: 9px; color: #cbd5e1; font-size: 12px; font-weight: 900; }
+.plaza-editor-dot { width: 10px; height: 10px; border-radius: 999px; background: #22d3ee; box-shadow: 0 0 18px rgba(34, 211, 238, 0.65); }
+.plaza-editor-filename { color: #67e8f9; max-width: 24rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plaza-editor-actions { display: flex; gap: 8px; }
+.plaza-editor-tool { border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 999px; background: rgba(255,255,255,.04); color: #cbd5e1; font-size: 11px; font-weight: 900; padding: 7px 10px; cursor: pointer; }
+.plaza-editor-tool:hover { background: rgba(34, 211, 238, 0.10); color: #ecfeff; }
+.plaza-editor-body { display: grid; grid-template-columns: minmax(52px, auto) 1fr; min-height: 560px; max-height: 72vh; }
+.plaza-line-numbers {
+  margin: 0;
+  padding: 18px 12px;
+  overflow: hidden;
+  text-align: right;
+  user-select: none;
+  color: #64748b;
+  background: rgba(15, 23, 42, 0.84);
+  border-right: 1px solid rgba(148, 163, 184, 0.14);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.plaza-code-textarea,
+.plaza-editor-body textarea {
+  width: 100% !important;
+  min-height: 560px !important;
+  max-height: 72vh !important;
+  resize: vertical !important;
+  margin: 0 !important;
+  padding: 18px !important;
+  border: 0 !important;
+  outline: none !important;
+  border-radius: 0 !important;
+  background: #020617 !important;
+  color: #e5edf7 !important;
+  caret-color: #22d3ee;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace !important;
+  font-size: 13px !important;
+  line-height: 1.65 !important;
+  tab-size: 4;
+  white-space: pre !important;
+  overflow: auto !important;
+  box-shadow: none !important;
+}
+.plaza-editor-wrap .plaza-code-textarea,
+.plaza-editor-wrap textarea { white-space: pre-wrap !important; word-break: break-word; }

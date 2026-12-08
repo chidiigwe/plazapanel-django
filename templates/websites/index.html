@@ -1,0 +1,137 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Websites | PlazaPanel{% endblock %}
+{% block page_title %}Website Manager{% endblock %}
+{% block page_subtitle %}Create website records and provision them safely on the server when provisioning is enabled.{% endblock %}
+{% block header_actions %}
+<a href="{% url 'websites:create' %}" class="rounded-2xl bg-plaza-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-plaza-400 transition">Create Website</a>
+{% endblock %}
+{% block content %}
+
+<div class="mb-6 flex justify-end">
+    <a href="{% url 'websites:create' %}"
+       class="inline-flex rounded-2xl bg-cyan-400 px-5 py-3 text-sm font-black text-slate-950 hover:bg-cyan-300 transition">
+        + Create Website
+    </a>
+</div>
+
+<div class="grid md:grid-cols-2 xl:grid-cols-5 gap-5 mb-6">
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">Total websites</p><p class="text-3xl font-black mt-2">{{ stats.total }}</p></div>
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">Active</p><p class="text-3xl font-black mt-2 text-plaza-200">{{ stats.active }}</p></div>
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">Suspended</p><p class="text-3xl font-black mt-2 text-rose-200">{{ stats.suspended }}</p></div>
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">PHP runtime</p><p class="text-3xl font-black mt-2">{{ stats.php }}</p></div>
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">Python runtime</p><p class="text-3xl font-black mt-2">{{ stats.python }}</p></div>
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">Managed by team</p><p class="text-3xl font-black mt-2">{{ stats.managed }}</p></div>
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">Provisioned</p><p class="text-3xl font-black mt-2 text-plaza-200">{{ stats.provisioned }}</p></div>
+</div>
+
+<div class="panel-card p-5 mb-6">
+    <form method="get" class="grid lg:grid-cols-5 gap-4 items-end">
+        <div class="lg:col-span-2">
+            <label class="form-label" for="q">Search</label>
+            <input class="form-input" id="q" type="search" name="q" value="{{ query }}" placeholder="Domain, path, or system user">
+        </div>
+        <div>
+            <label class="form-label" for="status">Status</label>
+            <select class="form-input" id="status" name="status">
+                <option value="">All statuses</option>
+                <option value="active" {% if status == 'active' %}selected{% endif %}>Active</option>
+                <option value="disabled" {% if status == 'disabled' %}selected{% endif %}>Disabled</option>
+                <option value="suspended" {% if status == 'suspended' %}selected{% endif %}>Suspended</option>
+                    <option value="provisioned" {% if status == 'provisioned' %}selected{% endif %}>Provisioned</option>
+                    <option value="unprovisioned" {% if status == 'unprovisioned' %}selected{% endif %}>Unprovisioned</option>
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="category">Client category</label>
+            <select class="form-input" id="category" name="category">
+                <option value="">All categories</option>
+                {% for value,label in category_choices %}<option value="{{ value }}" {% if category == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="runtime">Runtime</label>
+            <select class="form-input" id="runtime" name="runtime">
+                <option value="">All runtimes</option>
+                {% for value,label in runtime_choices %}<option value="{{ value }}" {% if runtime == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="site_type">Provisioning mode</label>
+            <select class="form-input" id="site_type" name="site_type">
+                <option value="">All types</option>
+                {% for value,label in site_type_choices %}
+                <option value="{{ value }}" {% if site_type == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="lg:col-span-5 flex gap-3">
+            <button class="rounded-2xl bg-white/10 px-4 py-2 text-sm font-bold hover:bg-white/15 transition" type="submit">Apply filters</button>
+            <a class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10" href="{% url 'websites:index' %}">Reset</a>
+        </div>
+    </form>
+</div>
+
+<div class="panel-card overflow-hidden">
+    {% if page_obj.object_list %}
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead class="bg-white/[0.03] text-slate-400">
+                <tr>
+                    <th class="table-th">Domain</th>
+                    <th class="table-th">Client category</th>
+                    <th class="table-th">Runtime</th>
+                    <th class="table-th">Status</th>
+                    <th class="table-th">Document root</th>
+                    <th class="table-th">Provisioned</th>
+                    <th class="table-th">SSL</th>
+                    <th class="table-th">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-white/10">
+                {% for website in page_obj.object_list %}
+                <tr class="hover:bg-white/[0.03]">
+                    <td class="table-td">
+                        <a class="font-black text-plaza-200 hover:text-plaza-100" href="{{ website.get_absolute_url }}">{{ website.domain }}</a>
+                        <p class="text-xs text-slate-500 mt-1">User: {{ website.system_user }}</p>
+                    </td>
+                    <td class="table-td"><span class="font-bold">{{ website.client_label }}</span><p class="text-xs text-slate-500 mt-1">{{ website.get_service_level_display }}</p></td>
+                    <td class="table-td">{{ website.technical_label }}<p class="text-xs text-slate-500 mt-1">Mode: {{ website.get_site_type_display }}</p></td>
+                    <td class="table-td"><span class="status-badge {{ website.status_class }}">{{ website.status_label }}</span></td>
+                    <td class="table-td"><code class="inline-code">{{ website.document_root }}</code></td>
+                    <td class="table-td">{% if website.is_provisioned %}<span class="status-badge status-success">Yes</span>{% else %}<span class="status-badge status-cancelled">No</span>{% endif %}</td>
+                    <td class="table-td">{% if website.ssl_enabled %}<span class="status-badge status-success">Enabled</span>{% else %}<span class="status-badge status-cancelled">Not issued</span>{% endif %}</td>
+                    <td class="table-td">
+                        <div class="flex flex-wrap gap-2">
+                            <a class="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/10" href="{{ website.get_absolute_url }}">View</a>
+                            <a class="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/10" href="{% url 'websites:edit' website.pk %}">Edit</a>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="p-10 text-center">
+        <p class="text-2xl font-black">No website records yet</p>
+        <p class="mt-3 text-slate-400">Create the first website record. Provisioning is a separate controlled action from the detail page.</p>
+        <a href="{% url 'websites:create' %}" class="inline-flex mt-6 rounded-2xl bg-plaza-500 px-5 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition">Create Website</a>
+    </div>
+    {% endif %}
+</div>
+
+{% if page_obj.has_other_pages %}
+<div class="mt-5 flex items-center justify-between text-sm text-slate-400">
+    <p>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</p>
+    <div class="flex gap-2">
+        {% if page_obj.has_previous %}<a class="pager-link" href="?page={{ page_obj.previous_page_number }}&q={{ query }}&status={{ status }}&site_type={{ site_type }}&runtime={{ runtime }}&category={{ category }}">Previous</a>{% endif %}
+        {% if page_obj.has_next %}<a class="pager-link" href="?page={{ page_obj.next_page_number }}&q={{ query }}&status={{ status }}&site_type={{ site_type }}&runtime={{ runtime }}&category={{ category }}">Next</a>{% endif %}
+    </div>
+</div>
+{% endif %}
+
+<div class="mt-8 panel-card p-6 border-amber-300/20">
+    <p class="text-xs uppercase tracking-[0.25em] text-amber-200 font-bold">Safety note</p>
+    <p class="mt-2 text-slate-400 leading-7">Managed hosting keeps client records separate from server runtime settings. Real server actions run only when provisioning is enabled in a safe server or container environment.</p>
+</div>
+{% endblock %}

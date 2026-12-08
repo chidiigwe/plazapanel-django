@@ -1,0 +1,22 @@
+[Unit]
+Description=PlazaPanel Django Control Panel
+After=network.target mariadb.service nginx.service
+Wants=network.target
+
+[Service]
+Type=simple
+User=__SERVICE_USER__
+Group=__SERVICE_USER__
+WorkingDirectory=__APP_ROOT__
+EnvironmentFile=__APP_ROOT__/.env
+ExecStart=__VENV_ROOT__/bin/gunicorn core.wsgi:application --bind 127.0.0.1:8000 --workers 3 --timeout 120
+Restart=always
+RestartSec=5
+KillSignal=SIGQUIT
+TimeoutStopSec=30
+StandardOutput=journal
+StandardError=journal
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

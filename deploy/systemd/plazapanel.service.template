@@ -1,0 +1,25 @@
+[Unit]
+Description=PlazaPanel Django Control Panel
+After=network.target mariadb.service nginx.service
+Wants=network.target
+
+[Service]
+Type=simple
+User={{APP_USER}}
+Group={{APP_GROUP}}
+WorkingDirectory={{PROJECT_DIR}}
+EnvironmentFile={{PROJECT_DIR}}/.env
+ExecStart={{VENV_DIR}}/bin/gunicorn core.wsgi:application --bind {{BIND_ADDRESS}} --workers {{WORKERS}} --timeout {{TIMEOUT}} --access-logfile {{ACCESS_LOG}} --error-logfile {{ERROR_LOG}}
+Restart=always
+RestartSec=5
+KillSignal=SIGQUIT
+TimeoutStopSec=30
+StandardOutput=journal
+StandardError=journal
+
+# Keep these modest because PlazaPanel performs managed-hosting provisioning.
+# A stricter service user + sudo policy should be used for non-test production.
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

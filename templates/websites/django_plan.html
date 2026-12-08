@@ -1,0 +1,102 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Django Deployment Plan | {{ website.domain }}{% endblock %}
+{% block page_title %}Django Deployment Plan{% endblock %}
+{% block page_subtitle %}Read-only deployment preview for {{ website.domain }}. No server commands are executed on this page.{% endblock %}
+
+{% block header_actions %}
+<a href="{{ website.get_absolute_url }}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Back to Website</a>
+<a href="{% url 'websites:index' %}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Website Manager</a>
+{% endblock %}
+
+{% block content %}
+<section class="rounded-[28px] border border-cyan-300/10 bg-gradient-to-br from-slate-950 via-slate-950 to-slate-900 p-6 shadow-xl shadow-black/20">
+    <div class="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+        <div>
+            <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Django deployment planning</p>
+            <h2 class="mt-2 text-3xl font-black text-white">{{ website.domain }}</h2>
+            <p class="mt-3 max-w-3xl text-sm leading-7 text-slate-400">This planning page previews the steps PlazaPanel uses when deploying Django/Python apps to a target hosting container.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <span class="status-badge {{ website.status_class }}">{{ website.status_label }}</span>
+            {% if is_django_python %}<span class="status-badge status-success">Django/Python record</span>{% else %}<span class="status-badge status-cancelled">Not marked Python/Django</span>{% endif %}
+            <span class="status-badge status-success">Read-only</span>
+        </div>
+    </div>
+</section>
+
+<div class="deployment-plan-grid mt-6">
+    <main class="space-y-5">
+        <section class="panel-card p-6">
+            <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Deployment Target</p>
+            <div class="mt-5 grid gap-4 md:grid-cols-2">
+                {% for item in target_items %}
+                <div class="panel-card-soft p-4">
+                    <p class="text-xs uppercase tracking-[0.18em] text-slate-500 font-bold">{{ item.label }}</p>
+                    <p class="mt-2 break-all text-sm font-bold text-slate-100">{{ item.value|default:'Not set' }}</p>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="panel-card p-6">
+            <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Deployment Steps Preview</p>
+            <div class="mt-5 space-y-4">
+                {% for step in steps %}
+                <article class="plan-step-card">
+                    <div class="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
+                        <div>
+                            <h3 class="text-lg font-black text-white">{{ forloop.counter }}. {{ step.title }}</h3>
+                            <p class="mt-1 text-sm leading-6 text-slate-400">{{ step.description }}</p>
+                        </div>
+                        <span class="rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1 text-xs font-black text-cyan-100">{{ step.mode }}</span>
+                    </div>
+                    {% if step.commands %}
+                    <div class="mt-4 space-y-3">
+                        {% for command in step.commands %}
+                        <code class="plan-code">{{ command }}</code>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </article>
+                {% endfor %}
+            </div>
+        </section>
+    </main>
+
+    <aside class="space-y-5">
+        <section class="panel-card p-6">
+            <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Readiness</p>
+            {% if missing_fields %}
+            <div class="mt-4 plan-warning">
+                <p class="font-black">Missing metadata</p>
+                <ul class="mt-3 list-disc space-y-1 pl-5 text-sm">
+                    {% for field in missing_fields %}<li>{{ field }}</li>{% endfor %}
+                </ul>
+            </div>
+            {% else %}
+            <div class="mt-4 plan-ok">
+                <p class="font-black">Metadata looks complete</p>
+                <p class="mt-2 text-sm">This record has the key values needed for a Django deployment plan.</p>
+            </div>
+            {% endif %}
+        </section>
+
+        <section class="panel-card p-6">
+            <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Generated Files</p>
+            <div class="mt-4 space-y-3">
+                {% for file in generated_files %}
+                <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                    <p class="text-sm font-black text-white">{{ file.label }}</p>
+                    <code class="mt-2 block break-all text-xs text-cyan-100">{{ file.path }}</code>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section class="panel-card p-6 border-amber-300/20">
+            <p class="text-xs uppercase tracking-[0.25em] text-amber-200 font-black">Safety</p>
+            <p class="mt-3 text-sm leading-6 text-slate-400">Django deployment planning does not run these commands. Use confirmation screens, task logs, dry-run mode, and rollback notes before executing deployment actions.</p>
+        </section>
+    </aside>
+</div>
+{% endblock %}

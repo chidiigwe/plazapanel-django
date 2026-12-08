@@ -1,0 +1,195 @@
+/* ============================================================
+   Phase 37 — Website Provisioning Finalization UI
+   ============================================================ */
+
+.phase37-workspace {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.phase37-hero,
+.phase37-panel,
+.phase37-card,
+.phase37-action,
+.phase37-check {
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.92), rgba(2, 6, 23, 0.86));
+  border-radius: 24px;
+  box-shadow: 0 18px 42px rgba(0,0,0,.22);
+}
+
+.phase37-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 1.5rem;
+}
+
+.phase37-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at top right, rgba(34, 211, 238, .14), transparent 22rem),
+    radial-gradient(circle at bottom left, rgba(96, 165, 250, .10), transparent 18rem);
+  pointer-events: none;
+}
+
+.phase37-hero > * {
+  position: relative;
+}
+
+.phase37-eyebrow {
+  color: #67e8f9;
+  font-size: .72rem;
+  font-weight: 900;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+}
+
+.phase37-title {
+  color: #fff;
+  font-size: clamp(1.7rem, 2vw, 2.35rem);
+  font-weight: 950;
+  letter-spacing: -.045em;
+  line-height: 1.05;
+  margin-top: .5rem;
+}
+
+.phase37-subtitle {
+  color: #9caec8;
+  max-width: 60rem;
+  margin-top: .75rem;
+  line-height: 1.7;
+}
+
+.phase37-grid {
+  display: grid;
+  gap: 1rem;
+}
+
+.phase37-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.phase37-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.phase37-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.phase37-card {
+  padding: 1.1rem;
+}
+
+.phase37-label {
+  color: #94a3b8;
+  font-size: .75rem;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: .16em;
+}
+
+.phase37-value {
+  color: #fff;
+  font-size: 1.45rem;
+  font-weight: 900;
+  margin-top: .45rem;
+  word-break: break-word;
+}
+
+.phase37-note {
+  color: #64748b;
+  font-size: .82rem;
+  line-height: 1.55;
+  margin-top: .45rem;
+}
+
+.phase37-actions {
+  display: grid;
+  gap: .75rem;
+}
+
+.phase37-action {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+  transition: all 160ms ease;
+}
+
+.phase37-action:hover {
+  transform: translateY(-1px);
+  border-color: rgba(34, 211, 238, .32);
+  background: linear-gradient(180deg, rgba(30, 41, 59, .94), rgba(15, 23, 42, .94));
+}
+
+.phase37-action-title {
+  color: #f8fafc;
+  font-weight: 900;
+}
+
+.phase37-action-copy {
+  color: #94a3b8;
+  font-size: .82rem;
+  line-height: 1.55;
+  margin-top: .25rem;
+}
+
+.phase37-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: .35rem .65rem;
+  font-size: .72rem;
+  font-weight: 900;
+  border: 1px solid rgba(255,255,255,.08);
+  background: rgba(15, 23, 42, .9);
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.phase37-pill-ok {
+  background: rgba(52, 211, 153, .12);
+  color: #86efac;
+  border-color: rgba(52, 211, 153, .22);
+}
+
+.phase37-pill-warn {
+  background: rgba(251, 191, 36, .12);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, .22);
+}
+
+.phase37-pill-danger {
+  background: rgba(248, 113, 113, .12);
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, .22);
+}
+
+.phase37-command {
+  display: block;
+  border: 1px solid rgba(148, 163, 184, .15);
+  background: rgba(2, 6, 23, .72);
+  color: #a5f3fc;
+  border-radius: 14px;
+  padding: .75rem;
+  font-size: .78rem;
+  overflow-x: auto;
+}
+
+@media (max-width: 1100px) {
+  .phase37-grid-4,
+  .phase37-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .phase37-grid-4,
+  .phase37-grid-3,
+  .phase37-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}

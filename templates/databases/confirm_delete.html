@@ -1,0 +1,16 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Delete {{ database.database_name }} | PlazaPanel{% endblock %}
+{% block page_title %}Delete Database Record{% endblock %}
+{% block page_subtitle %}This removes the PlazaPanel database record only. Use Delete from MariaDB on the detail page first if this database was provisioned.{% endblock %}
+{% block content %}
+<div class="max-w-2xl panel-card p-6 border-rose-300/20">
+    <p class="text-xs uppercase tracking-[0.25em] text-rose-200 font-bold">Confirm deletion</p>
+    <h2 class="text-2xl font-black mt-2">{{ database.database_name }}</h2>
+    <p class="mt-3 text-slate-400 leading-7">This will delete the PlazaPanel record and write a task-log entry. It will not run <code class="inline-code">DROP DATABASE</code>.</p>
+    <form method="post" class="mt-6 flex flex-wrap gap-3">
+        {% csrf_token %}
+        <button class="rounded-2xl bg-rose-500 px-5 py-3 text-sm font-black text-white hover:bg-rose-400 transition" type="submit">Delete Record Only</button>
+        <a class="rounded-2xl border border-white/10 px-5 py-3 text-sm font-bold text-slate-300 hover:bg-white/10" href="{{ database.get_absolute_url }}">Cancel</a>
+    </form>
+</div>
+{% endblock %}

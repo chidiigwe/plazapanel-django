@@ -1,0 +1,11 @@
+# fail2ban jail example for PlazaPanel public login endpoints.
+# Copy and adapt only after confirming log paths and proxy IP handling.
+
+[plazapanel-auth]
+enabled = false
+port = http,https
+filter = plazapanel-auth
+logpath = /var/log/nginx/access.log
+maxretry = 8
+findtime = 10m
+bantime = 1h

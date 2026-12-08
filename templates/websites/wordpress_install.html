@@ -1,0 +1,64 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Install WordPress{% endblock %}
+{% block page_title %}Install WordPress{% endblock %}
+{% block page_subtitle %}Managed WordPress installer for {{ website.domain }}{% endblock %}
+{% block header_actions %}
+<a href="{{ website.get_absolute_url }}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Back to Website</a>
+{% endblock %}
+{% block content %}
+<div class="grid xl:grid-cols-3 gap-6">
+  <div class="xl:col-span-2 space-y-6">
+    <div class="panel-card p-6 border-plaza-300/20">
+      <p class="text-xs uppercase tracking-[0.25em] text-plaza-300 font-bold">Managed application</p>
+      <h2 class="text-2xl font-black mt-2">WordPress installer</h2>
+      <p class="mt-3 text-slate-400 leading-7">PlazaPanel will download the latest WordPress package, extract it into this website's <code class="inline-code">public_html</code>, and generate <code class="inline-code">wp-config.php</code> using the selected database credentials. You will then complete the WordPress setup in the browser.</p>
+    </div>
+
+    <form method="post" class="panel-card p-6 space-y-6">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="rounded-2xl border border-red-400/20 bg-red-500/10 p-4 text-red-100">{{ form.non_field_errors }}</div>{% endif %}
+      <div>
+        <label class="form-label" for="{{ form.database.id_for_label }}">Database</label>
+        {{ form.database }}
+        {% if form.database.help_text %}<p class="form-help">{{ form.database.help_text }}</p>{% endif %}
+        {% for error in form.database.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+      </div>
+      <div>
+        <label class="form-label" for="{{ form.table_prefix.id_for_label }}">Table prefix</label>
+        {{ form.table_prefix }}
+        {% if form.table_prefix.help_text %}<p class="form-help">{{ form.table_prefix.help_text }}</p>{% endif %}
+        {% for error in form.table_prefix.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="grid md:grid-cols-2 gap-4">
+        <label class="panel-card-soft p-4 flex gap-3 items-start">{{ form.backup_before_install }}<span><span class="font-bold block">Backup before install</span><span class="text-sm text-slate-400">Recommended. Creates a files backup before WordPress is installed.</span></span></label>
+        <label class="panel-card-soft p-4 flex gap-3 items-start border-amber-300/20">{{ form.replace_existing }}<span><span class="font-bold block text-amber-100">Replace existing files</span><span class="text-sm text-slate-400">Clears public_html before extraction. Use only when you intend a fresh WordPress install.</span></span></label>
+      </div>
+      <label class="panel-card-soft p-4 flex gap-3 items-start">{{ form.confirm }}<span><span class="font-bold block">Confirm installation</span><span class="text-sm text-slate-400">{{ form.confirm.label }}</span>{% for error in form.confirm.errors %}<span class="form-error block">{{ error }}</span>{% endfor %}</span></label>
+      <button type="submit" class="rounded-2xl bg-plaza-500 px-6 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition">Install WordPress</button>
+    </form>
+  </div>
+
+  <aside class="space-y-4">
+    <div class="panel-card p-6">
+      <h2 class="text-xl font-black">Website</h2>
+      <div class="mt-4 space-y-3 text-sm">
+        <p><span class="text-slate-400">Domain:</span> <span class="font-bold">{{ website.domain }}</span></p>
+        <p><span class="text-slate-400">Runtime:</span> <span class="font-bold">{{ website.technical_label }}</span></p>
+        <p><span class="text-slate-400">PHP:</span> <span class="font-bold">{{ website.php_runtime_label }}</span></p>
+        <p><span class="text-slate-400">Provisioned:</span> <span class="font-bold">{{ website.is_provisioned|yesno:'Yes,No' }}</span></p>
+      </div>
+    </div>
+    {% if selected_php_info %}
+    <div class="panel-card p-6">
+      <h2 class="text-xl font-black">PHP runtime</h2>
+      <p class="mt-2 text-sm text-slate-400">PHP {{ selected_php_info.version }} · {{ selected_php_info.status_label }}</p>
+      <code class="inline-code mt-3 inline-block break-all">{{ selected_php_info.fpm_socket }}</code>
+    </div>
+    {% endif %}
+    <div class="panel-card p-6 border-amber-300/20">
+      <h2 class="text-xl font-black text-amber-100">Important</h2>
+      <p class="mt-2 text-sm text-slate-400 leading-6">This installer prepares WordPress files and configuration. It does not create the WordPress admin user yet. Complete that step at <code class="inline-code">/wp-admin/install.php</code>.</p>
+    </div>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,98 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Dashboard | PlazaPanel{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_subtitle %}A refined command centre for managed websites, databases, SSL, backups, task logs, and server health.{% endblock %}
+
+{% block header_actions %}
+<a href="{% url 'websites:index' %}" class="inline-flex items-center gap-2 rounded-2xl bg-cyan-400 px-4 py-2 text-sm font-black text-slate-950 shadow-lg shadow-cyan-500/20 hover:bg-cyan-300 transition">
+    <span>＋</span><span>Create Website</span>
+</a>
+{% endblock %}
+
+{% block content %}
+
+
+
+
+<section class="pp-metric-grid">
+    {% for card in cards %}
+    <a href="{% url card.href %}" class="pp-metric-card">
+        <div class="pp-card-shine"></div>
+        <div class="pp-metric-head">
+            <div>
+                <p class="pp-card-label">{{ card.label }}</p>
+                <p class="pp-card-number">{{ card.value }}</p>
+            </div>
+            <div class="pp-card-arrow">↗</div>
+        </div>
+        <p class="pp-card-description">{{ card.description }}</p>
+        <div class="pp-card-footer">{{ card.trend }}</div>
+    </a>
+    {% endfor %}
+</section>
+
+<section class="pp-two-column">
+    <div class="pp-section-card pp-section-wide">
+        <div class="pp-section-header">
+            <p class="pp-kicker">Control Modules</p>
+            <h2 class="pp-section-title">Core hosting tools</h2>
+            <p class="pp-section-text">The MVP release candidate combines websites, databases, SSL, backups, task logs, permissions, installer support, and production hardening.</p>
+        </div>
+        <div class="pp-module-grid">
+            {% for module in modules %}
+            <a href="{% url module.href %}" class="pp-module-card">
+                <div class="pp-module-top">
+                    <h3>{{ module.title }}</h3>
+                    <span>{{ module.status }}</span>
+                </div>
+                <p>{{ module.description }}</p>
+                <div class="pp-module-link">Open module <span>→</span></div>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <aside class="pp-section-card">
+        <div class="pp-section-header compact">
+            <p class="pp-kicker">Recent Activity</p>
+            <h2 class="pp-section-title">Latest actions</h2>
+        </div>
+        <div class="pp-activity-list">
+            {% for item in recent_activity %}
+            <div class="pp-activity-item">
+                <span class="pp-activity-dot {% if item.status == 'success' %}is-success{% else %}is-warning{% endif %}"></span>
+                <div>
+                    <p>{{ item.title }}</p>
+                    <small>{{ item.time }}</small>
+                </div>
+            </div>
+            {% empty %}
+            <div class="pp-empty-card">No recent activity yet.</div>
+            {% endfor %}
+        </div>
+    </aside>
+</section>
+
+<section class="pp-two-column">
+    <div class="pp-section-card pp-section-wide">
+        <p class="pp-kicker">Release Status</p>
+        <h2 class="pp-section-title">{{ PLAZAPANEL_BUILD_LABEL }}</h2>
+        <p class="pp-section-text">This build is the first complete PlazaPanel MVP release candidate. It includes the customer/admin control panel, read-only server health, website records and safe provisioning hooks, database records and MariaDB hooks, SSL records and Certbot hooks, backup records and backup execution hooks, task logging, permissions, installer files, and production hardening.</p>
+        <div class="pp-info-grid">
+            <div class="pp-info-box"><span>Version</span><strong>{{ PLAZAPANEL_VERSION }}</strong></div>
+            <div class="pp-info-box"><span>Admin route</span><strong>/{{ PLAZAPANEL_ADMIN_URL }}</strong></div>
+        </div>
+    </div>
+
+    <div class="pp-section-card">
+        <p class="pp-kicker">Automation</p>
+        <p class="pp-automation-state {% if PLAZAPANEL_PROVISIONING_ENABLED %}is-on{% else %}is-off{% endif %}">{% if PLAZAPANEL_PROVISIONING_ENABLED %}Enabled{% else %}Disabled{% endif %}</p>
+        <p class="pp-section-text small">Keep provisioning disabled on your desktop. Enable it only in LXD or a disposable VPS when testing real server changes.</p>
+        <div class="pp-toggle-list">
+            <div><span>Database provisioning</span><strong>{% if PLAZAPANEL_DB_PROVISIONING_ENABLED %}On{% else %}Off{% endif %}</strong></div>
+            <div><span>SSL provisioning</span><strong>{% if PLAZAPANEL_SSL_PROVISIONING_ENABLED %}On{% else %}Off{% endif %}</strong></div>
+            <div><span>Backup execution</span><strong>{% if PLAZAPANEL_BACKUP_PROVISIONING_ENABLED %}On{% else %}Off{% endif %}</strong></div>
+        </div>
+    </div>
+</section>
+{% endblock %}

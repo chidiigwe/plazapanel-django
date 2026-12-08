@@ -1,0 +1,57 @@
+server {
+    listen 80;
+    server_name panel.example.com;
+
+    # Certbot can use this location before HTTPS is enabled.
+    location /.well-known/acme-challenge/ {
+        root /var/www/html;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    server_name panel.example.com;
+
+    # Replace these paths after Certbot issues the real certificate.
+    ssl_certificate /etc/letsencrypt/live/panel.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/panel.example.com/privkey.pem;
+
+    client_max_body_size 50M;
+
+    add_header X-Frame-Options "DENY" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+
+    # Never expose private application files or backups through Nginx.
+    location ~* /(\.env|db\.sqlite3|sqlite|backups?|private|\.git) {
+        deny all;
+        return 404;
+    }
+
+    location /static/ {
+        alias /opt/plazapanel/app/staticfiles/;
+        expires 30d;
+        add_header Cache-Control "public, max-age=2592000";
+    }
+
+    # Media is intentionally available only if you later store public uploads here.
+    # Do not store backups, secrets, or private server files under MEDIA_ROOT.
+    location /media/ {
+        alias /opt/plazapanel/app/media/;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8001;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_redirect off;
+    }
+}

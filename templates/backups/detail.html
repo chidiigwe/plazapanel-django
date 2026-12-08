@@ -1,0 +1,80 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Backup #{{ backup.pk }} | PlazaPanel{% endblock %}
+{% block page_title %}Backup #{{ backup.pk }}{% endblock %}
+{% block page_subtitle %}Backup record, real backup execution, file path, checksum, and task history.{% endblock %}
+{% block header_actions %}
+<a href="{% url 'backups:edit' backup.pk %}" class="rounded-2xl bg-plaza-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-plaza-400 transition">Edit</a>
+<a href="{% url 'backups:index' %}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">All Backups</a>
+{% endblock %}
+{% block content %}
+<div class="grid xl:grid-cols-3 gap-6">
+    <div class="xl:col-span-2 space-y-6">
+        <div class="panel-card p-6">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <p class="text-sm text-slate-400">{{ backup.get_backup_type_display }}</p>
+                    <p class="text-3xl font-black mt-1">{{ backup.target_label }}</p>
+                </div>
+                <span class="status-badge {{ backup.status_class }}">{{ backup.get_status_display }}</span>
+            </div>
+            <div class="mt-6 grid md:grid-cols-2 gap-4">
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Website</p><p class="font-black mt-1">{% if backup.website %}<a class="text-plaza-200" href="{{ backup.website.get_absolute_url }}">{{ backup.website.domain }}</a>{% else %}None{% endif %}</p></div>
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Database</p><p class="font-black mt-1">{% if backup.database %}<a class="text-plaza-200" href="{{ backup.database.get_absolute_url }}">{{ backup.database.database_name }}</a>{% else %}None{% endif %}</p></div>
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Size</p><p class="font-black mt-1">{{ backup.human_file_size }}</p></div>
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Created</p><p class="font-black mt-1">{{ backup.created_at }}</p></div>
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Started</p><p class="font-black mt-1">{{ backup.started_at|default:'Not started' }}</p></div>
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Completed</p><p class="font-black mt-1">{{ backup.completed_at|default:'Not completed' }}</p></div>
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Created by</p><p class="font-black mt-1">{{ backup.created_by|default:'Unknown' }}</p></div>
+                <div class="panel-card-soft p-4"><p class="text-sm text-slate-400">Checksum</p><p class="font-black mt-1 break-all">{{ backup.checksum|default:'Not recorded' }}</p></div>
+            </div>
+            {% if backup.file_path %}
+            <div class="mt-6 panel-card-soft p-4"><p class="text-sm text-slate-400">Backup path</p><code class="inline-code mt-2 inline-block break-all">{{ backup.file_path }}</code></div>
+            {% endif %}
+            {% if backup.notes %}
+            <div class="mt-6 panel-card-soft p-4"><p class="text-sm text-slate-400">Notes</p><p class="mt-2 leading-7 text-slate-300">{{ backup.notes|linebreaksbr }}</p></div>
+            {% endif %}
+        </div>
+
+        <div class="panel-card p-6">
+            <h2 class="text-xl font-black">Recent task entries</h2>
+            <div class="mt-4 space-y-3">
+                {% for task in tasks %}
+                <a href="{{ task.get_absolute_url }}" class="panel-card-soft p-4 block hover:bg-white/[0.06] transition">
+                    <div class="flex items-center justify-between gap-4">
+                        <p class="font-bold">{{ task.title }}</p>
+                        <span class="status-badge status-{{ task.status }}">{{ task.get_status_display }}</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-2">{{ task.created_at }}</p>
+                </a>
+                {% empty %}
+                <p class="text-sm text-slate-500">No task entries yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <aside class="space-y-6">
+        <div class="panel-card p-6">
+            <h2 class="text-xl font-black">Actions</h2>
+            <div class="mt-4 space-y-3">
+                <form method="post" action="{% url 'backups:run' backup.pk %}">
+                    {% csrf_token %}
+                    <button class="w-full rounded-2xl bg-plaza-500 px-4 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400" type="submit">Run Backup Now</button>
+                </form>
+                <a class="block text-center w-full rounded-2xl border border-white/10 px-4 py-3 text-sm font-bold hover:bg-white/10" href="{% url 'backups:download' backup.pk %}">Download Backup</a>
+                {% if backup.status == 'success' or backup.status == 'restored' %}
+                <a class="block text-center w-full rounded-2xl border border-amber-300/30 px-4 py-3 text-sm font-bold text-amber-100 hover:bg-amber-300/10" href="{% url 'backups:restore' backup.pk %}">Restore Backup</a>
+                {% else %}
+                <button class="w-full rounded-2xl border border-white/10 px-4 py-3 text-sm font-bold text-slate-500 cursor-not-allowed" type="button" disabled>Restore available after successful backup</button>
+                {% endif %}
+                <a class="block text-center w-full rounded-2xl border border-white/10 px-4 py-3 text-sm font-bold hover:bg-white/10" href="{% url 'backups:edit' backup.pk %}">Edit Record</a>
+                <a class="block text-center w-full rounded-2xl border border-rose-300/20 px-4 py-3 text-sm font-bold text-rose-100 hover:bg-rose-300/10" href="{% url 'backups:delete' backup.pk %}">Delete Record Only</a>
+            </div>
+        </div>
+        <div class="panel-card p-6 border-amber-300/20">
+            <p class="text-xs uppercase tracking-[0.25em] text-amber-200 font-bold">Backup & Restore Manager</p>
+            <p class="mt-2 text-sm text-slate-400 leading-6">Run Backup Now creates real website-file, database, or full-backup archives when provisioning is enabled. Successful backups can be downloaded or restored. Restore actions are staff-only, create task-log entries, and can create a safety backup before overwriting files or database content.</p>
+        </div>
+    </aside>
+</div>
+{% endblock %}

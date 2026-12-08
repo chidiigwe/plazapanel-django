@@ -1,0 +1,108 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}{{ website.domain }} | PlazaPanel{% endblock %}
+{% block page_title %}{{ website.domain }}{% endblock %}
+{% block page_subtitle %}Website record, provisioning status, runtime, paths, SSL status, and managed-hosting controls.{% endblock %}
+
+{% block header_actions %}
+<a href="{% url 'websites:index' %}" class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10 transition">Back to Websites</a>
+<a href="{% url 'websites:edit' website.pk %}" class="rounded-2xl bg-cyan-400 px-4 py-2 text-sm font-black text-slate-950 hover:bg-cyan-300 transition">Edit Website</a>
+{% endblock %}
+
+{% block content %}
+<section class="grid gap-5 xl:grid-cols-3">
+    <div class="xl:col-span-2 rounded-[28px] border border-slate-700/60 bg-slate-950/70 p-6 shadow-xl shadow-black/20">
+        <div class="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
+            <div>
+                <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Managed Website</p>
+                <h2 class="mt-2 text-3xl font-black tracking-tight text-white">{{ website.domain }}</h2>
+                <p class="mt-2 text-sm text-slate-400">System user: <code class="inline-code">{{ website.system_user }}</code></p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <span class="status-badge {{ website.status_class }}">{{ website.status_label }}</span>
+                {% if website.is_provisioned %}<span class="status-badge status-success">Provisioned</span>{% else %}<span class="status-badge status-cancelled">Record only</span>{% endif %}
+                {% if website.ssl_enabled %}<span class="status-badge status-success">SSL enabled</span>{% else %}<span class="status-badge status-cancelled">SSL not issued</span>{% endif %}
+                {% if website.is_django_app %}<span class="status-badge status-info">Django/Python</span>{% endif %}
+            </div>
+        </div>
+
+        <div class="mt-6 grid gap-4 md:grid-cols-2">
+            <div class="panel-card-soft p-5"><p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-bold">Client category</p><p class="mt-2 text-lg font-black text-white">{{ website.client_label }}</p><p class="mt-1 text-sm text-slate-400">{{ website.get_service_level_display }}</p></div>
+            <div class="panel-card-soft p-5"><p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-bold">Runtime</p><p class="mt-2 text-lg font-black text-white">{{ website.technical_label }}</p><p class="mt-1 text-sm text-slate-400">Runtime: {{ website.get_runtime_display }}</p></div>
+            <div class="panel-card-soft p-5"><p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-bold">PHP</p><p class="mt-2 text-lg font-black text-white">{{ website.php_runtime_label }}</p><p class="mt-1 text-sm text-slate-400">PHP enabled: {{ website.php_enabled|yesno:"Yes,No" }}</p></div>
+            <div class="panel-card-soft p-5"><p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-bold">Managed by team</p><p class="mt-2 text-lg font-black text-white">{{ website.managed_by_team|yesno:"Yes,No" }}</p><p class="mt-1 text-sm text-slate-400">Client deploy: {{ website.client_can_deploy|yesno:"Allowed,Not allowed" }}</p></div>
+            <div class="panel-card-soft p-5 md:col-span-2"><p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-bold">Document root</p><code class="mt-2 block break-all rounded-2xl border border-white/10 bg-slate-950/70 p-3 text-sm text-cyan-100">{{ website.document_root }}</code></div>
+            <div class="panel-card-soft p-5"><p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-bold">Nginx available config</p><code class="mt-2 block break-all text-xs text-cyan-100">{{ website.nginx_config_path|default:"Not recorded" }}</code></div>
+            <div class="panel-card-soft p-5"><p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-bold">Nginx enabled config</p><code class="mt-2 block break-all text-xs text-cyan-100">{{ website.nginx_enabled_path|default:"Not recorded" }}</code></div>
+        </div>
+    </div>
+
+    <aside class="rounded-[28px] border border-slate-700/60 bg-slate-950/70 p-6 shadow-xl shadow-black/20">
+        <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Quick Actions</p>
+        <div class="mt-5 space-y-3">
+            <a href="{% url 'websites:edit' website.pk %}" class="block rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm font-bold hover:bg-white/[0.08]">Edit website record</a>
+            <a href="{% url 'websites:files' website.pk %}" class="block rounded-2xl border border-cyan-300/20 bg-cyan-300/10 px-4 py-3 text-sm font-black text-cyan-100 hover:bg-cyan-300/15">File Manager</a>
+            <a href="{% url 'websites:deploy' website.pk %}" class="block rounded-2xl border border-blue-300/20 bg-blue-300/10 px-4 py-3 text-sm font-black text-blue-100 hover:bg-blue-300/15">Deploy / Provision Actions</a>
+            <a href="{% url 'websites:dns' website.pk %}" class="block rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm font-bold hover:bg-white/[0.08]">DNS Guidance</a>
+        </div>
+        <div class="mt-6 border-t border-white/10 pt-5">
+            <p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-black">App installers</p>
+            <div class="mt-4 space-y-3">
+                <a href="{% url 'websites:wordpress_install' website.pk %}" class="block rounded-2xl border border-emerald-300/20 bg-emerald-300/10 px-4 py-3 text-sm font-black text-emerald-100 hover:bg-emerald-300/15">Install WordPress</a>
+                <a href="{% url 'websites:laravel_install' website.pk %}" class="block rounded-2xl border border-violet-300/20 bg-violet-300/10 px-4 py-3 text-sm font-black text-violet-100 hover:bg-violet-300/15">Install Laravel</a>
+                <a href="{% url 'websites:composer_install' website.pk %}" class="block rounded-2xl border border-amber-300/20 bg-amber-300/10 px-4 py-3 text-sm font-black text-amber-100 hover:bg-amber-300/15">Install Composer App</a>
+            </div>
+        </div>
+        
+{% include 'websites/django_deployment_status_panel.html' %}
+
+<div class="mt-6 rounded-2xl border border-amber-300/20 bg-amber-300/10 p-4"><p class="text-sm font-black text-amber-100">Safety note</p><p class="mt-2 text-xs leading-5 text-amber-100/80">Provisioning and destructive actions should remain controlled through confirmed server actions and task logs.</p></div>
+    
+            <a href="{% url 'websites:django_plan' website.pk %}" class="block rounded-2xl border border-fuchsia-300/20 bg-fuchsia-300/10 px-4 py-3 text-sm font-black text-fuchsia-100 hover:bg-fuchsia-300/15">
+                Django Deployment Plan
+            </a>
+
+</aside>
+</section>
+
+{% if website.is_django_app %}
+<section class="mt-5 rounded-[28px] border border-blue-300/20 bg-blue-950/20 p-6 shadow-xl shadow-black/20">
+    <p class="text-xs uppercase tracking-[0.25em] text-blue-200 font-black">Django/Python App</p>
+    <div class="mt-5 grid gap-4 md:grid-cols-2">
+        <div class="panel-card-soft p-5"><p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-bold">Project module</p><p class="mt-2 text-lg font-black text-white">{{ website.django_project_module|default:"Not set" }}</p></div>
+        <div class="panel-card-soft p-5"><p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-bold">WSGI module</p><p class="mt-2 text-lg font-black text-white">{{ website.django_wsgi_module|default:"Not set" }}</p></div>
+        <div class="panel-card-soft p-5"><p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-bold">Source path</p><code class="mt-2 block break-all text-xs text-cyan-100">{{ website.source_path|default:"Not set" }}</code></div>
+        <div class="panel-card-soft p-5"><p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-bold">Virtualenv</p><code class="mt-2 block break-all text-xs text-cyan-100">{{ website.venv_path|default:"Not set" }}</code></div>
+        <div class="panel-card-soft p-5"><p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-bold">Gunicorn service</p><p class="mt-2 text-lg font-black text-white">{{ website.django_service_summary }}</p></div>
+        <div class="panel-card-soft p-5"><p class="text-xs uppercase tracking-[0.2em] text-slate-500 font-bold">PostgreSQL</p><p class="mt-2 text-sm text-slate-300">{{ website.postgresql_database_name|default:"Database not set" }}{% if website.postgresql_database_user %} · {{ website.postgresql_database_user }}{% endif %}</p></div>
+    </div>
+</section>
+{% endif %}
+
+<section class="mt-5 rounded-[28px] border border-slate-700/60 bg-slate-950/70 p-6 shadow-xl shadow-black/20">
+    <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Provisioning Checklist</p>
+    <div class="mt-5 grid gap-4 md:grid-cols-4">
+        <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4"><p class="text-sm font-black text-white">Website record</p><p class="mt-2 text-xs text-emerald-200">Available</p></div>
+        <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4"><p class="text-sm font-black text-white">Document root</p><p class="mt-2 text-xs {% if website.document_root %}text-emerald-200{% else %}text-red-200{% endif %}">{% if website.document_root %}Configured{% else %}Missing{% endif %}</p></div>
+        <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4"><p class="text-sm font-black text-white">Nginx config</p><p class="mt-2 text-xs {% if website.nginx_config_path %}text-emerald-200{% else %}text-slate-400{% endif %}">{% if website.nginx_config_path %}Recorded{% else %}Not recorded{% endif %}</p></div>
+        <div class="rounded-2xl border border-white/10 bg-white/[0.03] p-4"><p class="text-sm font-black text-white">SSL</p><p class="mt-2 text-xs {% if website.ssl_enabled %}text-emerald-200{% else %}text-slate-400{% endif %}">{% if website.ssl_enabled %}Enabled{% else %}Not issued{% endif %}</p></div>
+    </div>
+</section>
+
+<section class="mt-5 rounded-[28px] border border-slate-700/60 bg-slate-950/70 p-6 shadow-xl shadow-black/20">
+    <p class="text-xs uppercase tracking-[0.25em] text-cyan-300 font-black">Notes</p>
+    <div class="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm leading-7 text-slate-300">
+        {% if website.notes %}{{ website.notes|linebreaks }}{% else %}<p class="text-slate-500">No internal notes have been added for this website.</p>{% endif %}
+    </div>
+</section>
+
+{% endblock %}
+
+
+{% if request.user.is_staff or request.user.is_superuser %}
+<form method="post" action="{% url 'websites:apply_php_version' website.pk %}" class="mt-4">
+  {% csrf_token %}
+  <button type="submit" class="rounded-xl bg-amber-500 px-4 py-2 font-bold text-slate-950 hover:bg-amber-400">
+    Apply PHP Version / Rebuild Vhost
+  </button>
+</form>
+{% endif %}

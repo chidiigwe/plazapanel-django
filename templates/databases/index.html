@@ -1,0 +1,106 @@
+{% extends 'base/dashboard_base.html' %}
+{% block title %}Databases | PlazaPanel{% endblock %}
+{% block page_title %}Database Manager{% endblock %}
+{% block page_subtitle %}Create database records, generate credentials, assign them to websites, and provision them in MariaDB when enabled.{% endblock %}
+{% block header_actions %}
+<a href="{% url 'databases:create' %}" class="rounded-2xl bg-plaza-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-plaza-400 transition">Create Database</a>
+{% endblock %}
+{% block content %}
+<div class="grid md:grid-cols-2 xl:grid-cols-4 gap-5 mb-6">
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">Total databases</p><p class="text-3xl font-black mt-2">{{ stats.total }}</p></div>
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">Active</p><p class="text-3xl font-black mt-2 text-plaza-200">{{ stats.active }}</p></div>
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">Provisioned</p><p class="text-3xl font-black mt-2">{{ stats.provisioned }}</p></div>
+    <div class="panel-card p-5"><p class="text-sm text-slate-400">Record only</p><p class="text-3xl font-black mt-2 text-amber-100">{{ stats.record_only }}</p></div>
+</div>
+
+<div class="panel-card p-5 mb-6">
+    <form method="get" class="grid lg:grid-cols-4 gap-4 items-end">
+        <div class="lg:col-span-2">
+            <label class="form-label" for="q">Search</label>
+            <input class="form-input" id="q" type="search" name="q" value="{{ query }}" placeholder="Database, user, host, or website domain">
+        </div>
+        <div>
+            <label class="form-label" for="status">Status</label>
+            <select class="form-input" id="status" name="status">
+                <option value="">All statuses</option>
+                <option value="active" {% if status == 'active' %}selected{% endif %}>Active</option>
+                <option value="disabled" {% if status == 'disabled' %}selected{% endif %}>Disabled</option>
+                <option value="provisioned" {% if status == 'provisioned' %}selected{% endif %}>Provisioned</option>
+                <option value="record_only" {% if status == 'record_only' %}selected{% endif %}>Record only</option>
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="website">Website</label>
+            <select class="form-input" id="website" name="website">
+                <option value="">All websites</option>
+                {% for website in websites %}
+                <option value="{{ website.pk }}" {% if website_id == website.pk|stringformat:'s' %}selected{% endif %}>{{ website.domain }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="lg:col-span-4 flex gap-3">
+            <button class="rounded-2xl bg-white/10 px-4 py-2 text-sm font-bold hover:bg-white/15 transition" type="submit">Apply filters</button>
+            <a class="rounded-2xl border border-white/10 px-4 py-2 text-sm font-bold text-slate-300 hover:bg-white/10" href="{% url 'databases:index' %}">Reset</a>
+        </div>
+    </form>
+</div>
+
+<div class="panel-card overflow-hidden">
+    {% if page_obj.object_list %}
+    <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+            <thead class="bg-white/[0.03] text-slate-400">
+                <tr>
+                    <th class="table-th">Database</th>
+                    <th class="table-th">User</th>
+                    <th class="table-th">Website</th>
+                    <th class="table-th">Host</th>
+                    <th class="table-th">Status</th>
+                    <th class="table-th">Provisioned</th>
+                    <th class="table-th">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-white/10">
+                {% for db in page_obj.object_list %}
+                <tr class="hover:bg-white/[0.03]">
+                    <td class="table-td"><a class="font-black text-plaza-200 hover:text-plaza-100" href="{{ db.get_absolute_url }}">{{ db.database_name }}</a></td>
+                    <td class="table-td"><code class="inline-code">{{ db.database_user }}</code></td>
+                    <td class="table-td">{% if db.website %}<a class="text-plaza-200 hover:text-plaza-100" href="{{ db.website.get_absolute_url }}">{{ db.website.domain }}</a>{% else %}<span class="text-slate-500">Unassigned</span>{% endif %}</td>
+                    <td class="table-td">{{ db.database_host }}</td>
+                    <td class="table-td"><span class="status-badge {{ db.status_class }}">{{ db.status_label }}</span></td>
+                    <td class="table-td">{{ db.is_provisioned|yesno:'Yes,No' }}</td>
+                    <td class="table-td">
+                        <div class="flex flex-wrap gap-2">
+                            <a class="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/10" href="{{ db.get_absolute_url }}">View</a>
+                            <a class="rounded-xl border border-white/10 px-3 py-1.5 text-xs font-bold hover:bg-white/10" href="{% url 'databases:edit' db.pk %}">Edit</a>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="p-10 text-center">
+        <p class="text-2xl font-black">No database records yet</p>
+        <p class="mt-3 text-slate-400">Create the first database record. Use the detail page to provision the database in MariaDB when running in a safe test environment.</p>
+        <a href="{% url 'databases:create' %}" class="inline-flex mt-6 rounded-2xl bg-plaza-500 px-5 py-3 text-sm font-black text-slate-950 hover:bg-plaza-400 transition">Create Database</a>
+    </div>
+    {% endif %}
+</div>
+
+{% if page_obj.has_other_pages %}
+<div class="mt-5 flex items-center justify-between text-sm text-slate-400">
+    <p>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</p>
+    <div class="flex gap-2">
+        {% if page_obj.has_previous %}<a class="pager-link" href="?page={{ page_obj.previous_page_number }}&q={{ query }}&status={{ status }}&website={{ website_id }}">Previous</a>{% endif %}
+        {% if page_obj.has_next %}<a class="pager-link" href="?page={{ page_obj.next_page_number }}&q={{ query }}&status={{ status }}&website={{ website_id }}">Next</a>{% endif %}
+    </div>
+</div>
+{% endif %}
+
+<div class="mt-8 panel-card p-6 border-amber-300/20">
+    <p class="text-xs uppercase tracking-[0.25em] text-amber-200 font-bold">Database provisioning safety</p>
+    <p class="mt-2 text-slate-400 leading-7">Real MariaDB provisioning is available only through approved actions and remains disabled until <code class="inline-code">PLAZAPANEL_PROVISIONING_ENABLED=True</code> and <code class="inline-code">PLAZAPANEL_DB_PROVISIONING_ENABLED=True</code> are set in a safe LXD container or test VPS.</p>
+</div>
+{% endblock %}

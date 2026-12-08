@@ -1,0 +1,26 @@
+{% extends "base/dashboard_base.html" %}
+
+{% block title %}New Support Request · PlazaPanel{% endblock %}
+{% block eyebrow %}Client Portal{% endblock %}
+{% block page_title %}New Support Request{% endblock %}
+{% block page_subtitle %}Request content changes, technical support, DNS help, or managed hosting assistance.{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl rounded-3xl border border-white/10 bg-white/[0.04] p-6">
+    <form method="post" class="space-y-5">
+        {% csrf_token %}
+        {% for field in form %}
+            <div>
+                <label class="mb-2 block text-sm font-bold text-slate-200" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% if field.help_text %}<p class="mt-1 text-xs text-slate-500">{{ field.help_text }}</p>{% endif %}
+                {% for error in field.errors %}<p class="mt-1 text-sm text-red-300">{{ error }}</p>{% endfor %}
+            </div>
+        {% endfor %}
+        <div class="flex flex-wrap gap-3 pt-2">
+            <button class="rounded-2xl bg-cyan-400 px-5 py-3 text-sm font-black text-slate-950 hover:bg-cyan-300" type="submit">Submit Request</button>
+            <a class="rounded-2xl border border-white/10 px-5 py-3 text-sm font-bold text-slate-300 hover:bg-white/10" href="{% url 'clientportal:index' %}">Cancel</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

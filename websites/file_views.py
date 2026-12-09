@@ -110,6 +110,16 @@ def fm_browse(request, pk):
             ).strftime('%Y-%m-%d %H:%M') if entry.get('mtime') else ''
             entries.append(entry)
     except FileManagerError as exc:
+        if current and str(exc) == 'Not a directory.':
+            # The path names a file (a mistyped URL, or a stale link):
+            # land on the file's folder, where its actions live, rather
+            # than an error page state.
+            messages.info(
+                request,
+                f'{Path(current).name} is a file, not a folder — '
+                'showing its folder instead.',
+            )
+            return redirect(_browse_url(website, fm_root, _parent(current)))
         manager_error = str(exc)
     breadcrumbs = []
     accumulated = ''

@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
 import pwd
+import re
 import shutil
 import subprocess
 import tempfile
@@ -28,6 +30,8 @@ from pathlib import Path
 from django.http import StreamingHttpResponse
 
 from .file_manager import FileManagerError
+
+logger = logging.getLogger(__name__)
 
 HELPER_PATH = '/usr/local/bin/plazapanel-fileops'
 STAGE_ROOT = Path('/tmp/plazapanel-fm-stage')
@@ -134,6 +138,41 @@ def _helper_env() -> dict:
     return env
 
 
+CLEAN_FAILURE = 'The file operation could not be completed. Please try again.'
+# A helper error that still smells like a raw Python exception (older
+# helper builds formatted unexpected exceptions as "TypeName: [Errno n]
+# ...") must never reach the user's screen: log it, show a sentence.
+_RAW_ERROR_RE = re.compile(
+    r'^\s*[A-Za-z_][\w.]*(?:Error|Exception|Exit|Interrupt)\s*:|\[Errno \d+\]'
+)
+
+
+def _helper_error(stderr: bytes, fallback: str) -> str:
+    """Turn helper stderr into a user-safe message.
+
+    The helper reports clean one-sentence errors via fail(); unexpected
+    exceptions arrive as a generic 'error' plus a technical 'detail'.
+    Either way the detail is logged here and only a sentence is shown.
+    """
+    text = stderr.decode('utf-8', 'replace').strip()
+    message = text
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, dict):
+        message = parsed.get('error') or text
+        detail = parsed.get('detail') or ''
+        if detail:
+            logger.error('File manager helper failure: %s', detail)
+    if not message:
+        return fallback
+    if _RAW_ERROR_RE.search(message):
+        logger.error('File manager helper failure: %s', message)
+        return fallback
+    return message
+
+
 def run_op(fm_root: FMRoot, op: str, **params) -> dict:
     payload = {'root': fm_root.root, 'user': fm_root.user, 'op': op, **params}
     try:
@@ -145,16 +184,14 @@ def run_op(fm_root: FMRoot, op: str, **params) -> dict:
             env=_helper_env(),
         )
     except OSError as exc:
-        raise FileManagerError(f'File manager helper unavailable: {exc}') from exc
+        logger.error('File manager helper unavailable: %s', exc)
+        raise FileManagerError(
+            'The file manager is unavailable right now. Please try again.'
+        ) from exc
     except subprocess.TimeoutExpired as exc:
         raise FileManagerError('The file operation timed out.') from exc
     if proc.returncode != 0:
-        message = proc.stderr.decode('utf-8', 'replace').strip()
-        try:
-            message = json.loads(message).get('error') or message
-        except (ValueError, AttributeError):
-            pass
-        raise FileManagerError(message or 'The file operation failed.')
+        raise FileManagerError(_helper_error(proc.stderr, CLEAN_FAILURE))
     try:
         return json.loads(proc.stdout.decode('utf-8'))
     except ValueError as exc:
@@ -245,12 +282,12 @@ def download_response(fm_root: FMRoot, relative_path: str, filename: str | None 
 
     first = proc.stdout.read(65536)
     if not first and proc.wait() != 0:
-        message = proc.stderr.read().decode('utf-8', 'replace').strip()
-        try:
-            message = json.loads(message).get('error') or message
-        except (ValueError, AttributeError):
-            pass
-        raise FileManagerError(message or 'The download failed.')
+        raise FileManagerError(
+            _helper_error(
+                proc.stderr.read(),
+                'The download could not be completed. Please try again.',
+            )
+        )
 
     name = filename or Path(relative_path).name or 'download'
 

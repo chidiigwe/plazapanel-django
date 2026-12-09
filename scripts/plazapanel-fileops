@@ -359,6 +359,8 @@ def op_zip(root, job):
     assert_not_protected(root, archive)
     if archive.exists():
         fail('Archive already exists.')
+    if archive.parent.exists() and not archive.parent.is_dir():
+        fail('The archive cannot be created there: that path is a file, not a folder.')
     paths = job.get('paths') or []
     if not paths:
         fail('Nothing selected.')
@@ -387,6 +389,30 @@ def op_zip(root, job):
     return {'archive': archive_rel.as_posix(), 'size': archive.stat().st_size}
 
 
+def _ensure_dir(base: Path, parts) -> None:
+    """Create the folder chain for parts under base, merge-style.
+
+    Existing folders are reused. A file or symlink sitting where a
+    folder belongs is replaced: extracting an archive merges into the
+    destination — same-named files are overwritten and same-named
+    folders reused — instead of dying on a name clash.
+    """
+    current = base
+    for part in parts:
+        current = current / part
+        if current.is_symlink() or (current.exists() and not current.is_dir()):
+            current.unlink()
+        current.mkdir(exist_ok=True)
+
+
+def _clear_file_obstacle(target: Path) -> None:
+    """Make room for a regular file at target (merge-style extract)."""
+    if target.is_symlink():
+        target.unlink()
+    elif target.is_dir():
+        shutil.rmtree(target)
+
+
 def _extract_zip(root, archive: Path, dest_dir: Path):
     skipped = 0
     extracted = 0
@@ -412,9 +438,10 @@ def _extract_zip(root, archive: Path, dest_dir: Path):
             target = confined(dest_dir, Path(*parts), follow_final=False)
             assert_not_protected(root, target)
             if info.is_dir():
-                target.mkdir(parents=True, exist_ok=True)
+                _ensure_dir(dest_dir, parts)
             else:
-                target.parent.mkdir(parents=True, exist_ok=True)
+                _ensure_dir(dest_dir, parts[:-1])
+                _clear_file_obstacle(target)
                 with z.open(info) as src, open(target, 'wb') as dst:
                     shutil.copyfileobj(src, dst, 1024 * 256)
                 extracted += 1
@@ -445,9 +472,10 @@ def _extract_tar(root, archive: Path, dest_dir: Path):
             target = confined(dest_dir, Path(*parts), follow_final=False)
             assert_not_protected(root, target)
             if member.isdir():
-                target.mkdir(parents=True, exist_ok=True)
+                _ensure_dir(dest_dir, parts)
             elif member.isfile():
-                target.parent.mkdir(parents=True, exist_ok=True)
+                _ensure_dir(dest_dir, parts[:-1])
+                _clear_file_obstacle(target)
                 source = tar.extractfile(member)
                 with source, open(target, 'wb') as dst:
                     shutil.copyfileobj(source, dst, 1024 * 256)
@@ -596,8 +624,15 @@ def main() -> int:
     except OpError as exc:
         sys.stderr.write(json.dumps({'ok': False, 'error': str(exc)}))
         return 1
-    except Exception as exc:  # noqa: BLE001 - surface a clean error, not a traceback
-        sys.stderr.write(json.dumps({'ok': False, 'error': f'{type(exc).__name__}: {exc}'}))
+    except Exception as exc:  # noqa: BLE001 - never leak a raw exception to the UI
+        # The web layer shows 'error' to the user and logs 'detail';
+        # a raw "FileExistsError: [Errno 17] ..." string is not a message
+        # a person should ever see in the panel.
+        sys.stderr.write(json.dumps({
+            'ok': False,
+            'error': 'The file operation could not be completed. Please try again.',
+            'detail': f'{type(exc).__name__}: {exc}',
+        }))
         return 1
 
 
